@@ -18,6 +18,7 @@ const {
   Auditoria,
 } = require('../models');
 const { requireAuth, requireRole, serializeSafeUser } = require('../middlewares/auth');
+const { optimizeStops } = require('../services/routeOptimizer');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('sysadmin', 'administrador'));
@@ -485,6 +486,62 @@ router.put('/recorridos/:id', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/gestion/recorridos/:id/optimizar
+ * Optimiza el orden de paradas del recorrido usando Nearest Neighbor + 2-opt.
+ */
+router.post('/recorridos/:id/optimizar', async (req, res) => {
+  try {
+    const rec = await Recorrido.findByPk(req.params.id, {
+      include: [
+        { model: PuntoDespacho, as: 'puntoDespacho' },
+        {
+          model: RecorridoCliente,
+          as: 'paradas',
+          include: [{ model: Cliente, as: 'cliente' }],
+        },
+      ],
+      order: [[{ model: RecorridoCliente, as: 'paradas' }, 'orden', 'ASC']],
+    });
+    if (!rec) return res.status(404).json({ error: 'Recorrido no encontrado.' });
+
+    const stops = (rec.paradas || [])
+      .filter((p) => p.cliente?.lat != null && p.cliente?.lng != null)
+      .map((p) => ({
+        id: p.id,
+        cliente_id: p.cliente_id,
+        nombre: p.cliente.nombre_completo,
+        lat: Number(p.cliente.lat),
+        lng: Number(p.cliente.lng),
+      }));
+
+    const origin = rec.puntoDespacho
+      ? { lat: Number(rec.puntoDespacho.lat), lng: Number(rec.puntoDespacho.lng) }
+      : null;
+
+    const result = optimizeStops(origin, stops);
+
+    await withAudit(
+      { ...req, actionDesc: `Optimización geográfica de recorrido ${rec.nombre} (${result.originalKm}km -> ${result.optimizedKm}km)` },
+      async (transaction) => {
+        for (let i = 0; i < result.orderedStops.length; i++) {
+          await RecorridoCliente.update(
+            { orden: i + 1 },
+            { where: { id: result.orderedStops[i].id }, transaction }
+          );
+        }
+      }
+    );
+
+    return res.json({
+      message: `Recorrido optimizado: ${result.originalKm} km → ${result.optimizedKm} km (ahorro ${result.savedKm} km / ${result.savedPct}%).`,
+      ...result,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // =============================================================================
 // AGENDA DE REPARTO
 // =============================================================================
@@ -589,6 +646,135 @@ router.put('/agenda/:id', async (req, res) => {
       }
     });
     return res.json({ agenda });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/gestion/agenda/:id/optimizar
+ * Reordena las entregas pendientes de una agenda según cercanía geográfica.
+ */
+router.post('/agenda/:id/optimizar', async (req, res) => {
+  try {
+    const agenda = await AgendaReparto.findByPk(req.params.id, {
+      include: [
+        { model: PuntoDespacho, as: 'puntoDespacho' },
+        { model: Entrega, as: 'entregas', include: [{ model: Cliente, as: 'cliente' }] },
+      ],
+      order: [[{ model: Entrega, as: 'entregas' }, 'orden', 'ASC']],
+    });
+    if (!agenda) return res.status(404).json({ error: 'Agenda no encontrada.' });
+
+    const completadas = (agenda.entregas || []).filter((e) => e.estado === 'entregado');
+    const pendientes = (agenda.entregas || [])
+      .filter((e) => e.estado !== 'entregado' && e.cliente?.lat != null && e.cliente?.lng != null)
+      .map((e) => ({
+        id: e.id,
+        lat: Number(e.cliente.lat),
+        lng: Number(e.cliente.lng),
+      }));
+
+    const origin = agenda.puntoDespacho
+      ? { lat: Number(agenda.puntoDespacho.lat), lng: Number(agenda.puntoDespacho.lng) }
+      : null;
+
+    const result = optimizeStops(origin, pendientes);
+    const offset = completadas.length;
+
+    await withAudit(
+      { ...req, actionDesc: `Optimización de paradas en agenda ${agenda.fecha}` },
+      async (transaction) => {
+        for (let i = 0; i < result.orderedStops.length; i++) {
+          await Entrega.update(
+            { orden: offset + i + 1 },
+            { where: { id: result.orderedStops[i].id }, transaction }
+          );
+        }
+      }
+    );
+
+    return res.json({
+      message: `Paradas pendientes optimizadas (${result.originalKm} km → ${result.optimizedKm} km).`,
+      ...result,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/gestion/entregas/:id/reprogramar
+ * Marca una entrega como reprogramada y genera la nueva parada en la fecha indicada.
+ */
+router.post('/entregas/:id/reprogramar', async (req, res) => {
+  try {
+    const { nueva_fecha, observaciones } = req.body;
+    if (!nueva_fecha) {
+      return res.status(400).json({ error: 'Debe indicar la nueva fecha de entrega.' });
+    }
+
+    const entrega = await Entrega.findByPk(req.params.id, {
+      include: [
+        { model: AgendaReparto, as: 'agenda' },
+        { model: Cliente, as: 'cliente' },
+      ],
+    });
+    if (!entrega) return res.status(404).json({ error: 'Entrega no encontrada.' });
+
+    const nuevaEntrega = await withAudit(
+      { ...req, actionDesc: `Reprogramación de entrega de ${entrega.cliente?.nombre_completo} para ${nueva_fecha}` },
+      async (transaction) => {
+        await entrega.update(
+          {
+            estado: 'reprogramado',
+            anotaciones: observaciones
+              ? `${entrega.anotaciones ? entrega.anotaciones + ' | ' : ''}Reprogramado a ${nueva_fecha}: ${observaciones}`
+              : `${entrega.anotaciones ? entrega.anotaciones + ' | ' : ''}Reprogramado a ${nueva_fecha}`,
+          },
+          { transaction }
+        );
+
+        let targetAgenda = await AgendaReparto.findOne({
+          where: { fecha: nueva_fecha, recorrido_id: entrega.agenda.recorrido_id },
+          transaction,
+        });
+
+        if (!targetAgenda) {
+          targetAgenda = await AgendaReparto.create(
+            {
+              fecha: nueva_fecha,
+              recorrido_id: entrega.agenda.recorrido_id,
+              operario_id: entrega.agenda.operario_id || entrega.operario_id || null,
+              punto_despacho_id: entrega.agenda.punto_despacho_id || null,
+              estado: 'programada',
+              hora_inicio: entrega.agenda.hora_inicio || '08:00',
+              hora_fin: entrega.agenda.hora_fin || '13:30',
+              observaciones: 'Agenda creada automáticamente por reprogramación',
+            },
+            { transaction }
+          );
+        }
+
+        const countTarget = await Entrega.count({ where: { agenda_id: targetAgenda.id }, transaction });
+        return Entrega.create(
+          {
+            agenda_id: targetAgenda.id,
+            cliente_id: entrega.cliente_id,
+            operario_id: targetAgenda.operario_id || entrega.operario_id || null,
+            orden: countTarget + 1,
+            estado: 'pendiente',
+            detalle_items: entrega.detalle_items || [],
+            monto_total: entrega.monto_total || 0,
+            monto_cobrado: 0,
+            anotaciones: observaciones || `Reprogramado desde ${entrega.agenda.fecha}`,
+          },
+          { transaction }
+        );
+      }
+    );
+
+    return res.status(201).json({ message: `Entrega reprogramada para ${nueva_fecha}.`, entrega: nuevaEntrega });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

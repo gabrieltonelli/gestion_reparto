@@ -1,0 +1,213 @@
+import React, { useEffect, useState } from 'react';
+import { Calculator, Download, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { apiFetch } from '../../utils/api';
+import { downloadCsv } from '../../utils/exportCsv';
+
+export default function RendicionesPage() {
+  const [items, setItems] = useState([]);
+  const [modalItem, setModalItem] = useState(null);
+  const [efectivoRendido, setEfectivoRendido] = useState('');
+  const [observaciones, setObservaciones] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const load = async () => {
+    const res = await apiFetch('/rendiciones');
+    setItems(res.rendiciones || []);
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const openCloseModal = (item) => {
+    setModalItem(item);
+    setEfectivoRendido(
+      item.rendicion ? String(item.rendicion.efectivo_rendido) : String(item.resumen.efectivo_esperado)
+    );
+    setObservaciones(item.rendicion?.observaciones || '');
+  };
+
+  const handleCloseRendicion = async (e) => {
+    e.preventDefault();
+    if (!modalItem) return;
+    await apiFetch('/rendiciones/cerrar', {
+      method: 'POST',
+      body: JSON.stringify({
+        agenda_id: modalItem.agenda_id,
+        efectivo_rendido: Number(efectivoRendido),
+        observaciones,
+      }),
+    });
+    setModalItem(null);
+    setStatusMsg('Rendición diaria cerrada y auditada correctamente.');
+    load();
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `rendiciones-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'Fecha',
+        'Recorrido',
+        'Operario',
+        'Efectivo Esperado',
+        'Efectivo Rendido',
+        'Diferencia',
+        'Transferencias',
+        'Mercado Pago',
+        'Cuenta Corriente',
+        'Envases Entregados',
+        'Envases Devueltos',
+        'Estado Rendicion',
+      ],
+      items.map((it) => [
+        it.fecha,
+        it.recorrido?.nombre || '-',
+        it.operario?.nombre_completo || 'Sin asignar',
+        it.resumen.efectivo_esperado,
+        it.rendicion ? it.rendicion.efectivo_rendido : '-',
+        it.rendicion ? it.rendicion.diferencia_efectivo : '-',
+        it.resumen.transferencias_total,
+        it.resumen.mercadopago_total,
+        it.resumen.cuenta_corriente_total,
+        it.resumen.envases_entregados,
+        it.resumen.envases_devueltos,
+        it.rendicion ? it.rendicion.estado : 'abierta',
+      ])
+    );
+  };
+
+  const diferenciaPreview = modalItem
+    ? Math.round((Number(efectivoRendido || 0) - modalItem.resumen.efectivo_esperado) * 100) / 100
+    : 0;
+
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 style={{ margin: 0 }}>Rendición de Caja y Envases por Jornada</h2>
+          <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
+            Control de efectivo en mano, cobros digitales, cargos a cuenta corriente y retorno de envases al finalizar el reparto.
+          </p>
+        </div>
+        <button type="button" className="ge-btn" onClick={handleExportCsv}>
+          <Download size={15} /> Exportar CSV
+        </button>
+      </div>
+
+      {statusMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{statusMsg}</div>}
+
+      <div className="ge-card">
+        <div className="ge-table-wrap">
+          <table className="ge-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Recorrido / Operario</th>
+                <th>Entregas</th>
+                <th>Efectivo Esperado</th>
+                <th>Digital (TRF/MP)</th>
+                <th>Envases (Ent / Dev)</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it) => {
+                const digital = it.resumen.transferencias_total + it.resumen.mercadopago_total;
+                const estado = it.rendicion?.estado || 'abierta';
+                return (
+                  <tr key={it.agenda_id}>
+                    <td><strong>{it.fecha}</strong></td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{it.recorrido?.nombre}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>
+                        {it.operario?.nombre_completo || 'Sin asignar'}
+                      </div>
+                    </td>
+                    <td>
+                      {it.resumen.entregas_completadas} / {it.resumen.entregas_totales}
+                    </td>
+                    <td>
+                      <strong>${it.resumen.efectivo_esperado.toLocaleString('es-AR')}</strong>
+                      {it.rendicion && (
+                        <div style={{ fontSize: '0.76rem', color: it.rendicion.diferencia_efectivo === '0.00' || Number(it.rendicion.diferencia_efectivo) === 0 ? 'var(--success)' : 'var(--danger)' }}>
+                          Rendido: ${Number(it.rendicion.efectivo_rendido).toLocaleString('es-AR')} (Dif: ${Number(it.rendicion.diferencia_efectivo).toLocaleString('es-AR')})
+                        </div>
+                      )}
+                    </td>
+                    <td>${digital.toLocaleString('es-AR')}</td>
+                    <td>
+                      {it.resumen.envases_entregados} / {it.resumen.envases_devueltos}
+                    </td>
+                    <td>
+                      <span
+                        className={`ge-badge ${
+                          estado === 'rendida' ? 'ge-badge-success' : estado === 'observada' ? 'ge-badge-danger' : 'ge-badge-warning'
+                        }`}
+                      >
+                        {estado === 'rendida' && <CheckCircle2 size={12} />}
+                        {estado === 'observada' && <AlertTriangle size={12} />}
+                        {estado}
+                      </span>
+                    </td>
+                    <td>
+                      <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => openCloseModal(it)}>
+                        <Calculator size={14} /> {it.rendicion ? 'Recalcular / Editar' : 'Cerrar Rendición'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {modalItem && (
+        <div className="ge-modal-backdrop" role="dialog" aria-modal="true" aria-label="Cerrar rendición de caja">
+          <div className="ge-modal" style={{ maxWidth: 480 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+              <h3 style={{ margin: 0 }}>Cierre de Rendición · {modalItem.fecha}</h3>
+              <button type="button" className="ge-btn ge-btn-sm" onClick={() => setModalItem(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)', marginBottom: 12, fontSize: '0.86rem', display: 'grid', gap: 4 }}>
+              <div><strong>Operario:</strong> {modalItem.operario?.nombre_completo || 'Sin asignar'}</div>
+              <div><strong>Efectivo esperado según entregas:</strong> ${modalItem.resumen.efectivo_esperado.toLocaleString('es-AR')}</div>
+              <div><strong>Transferencias / MP:</strong> ${(modalItem.resumen.transferencias_total + modalItem.resumen.mercadopago_total).toLocaleString('es-AR')}</div>
+              <div><strong>Envases (Entregados / Devueltos):</strong> {modalItem.resumen.envases_entregados} / {modalItem.resumen.envases_devueltos}</div>
+            </div>
+
+            <form onSubmit={handleCloseRendicion} style={{ display: 'grid', gap: 10 }}>
+              <div>
+                <label className="ge-label">Efectivo contado físicamente ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  className="ge-input"
+                  value={efectivoRendido}
+                  onChange={(e) => setEfectivoRendido(e.target.value)}
+                />
+              </div>
+              <div className={`ge-badge ${diferenciaPreview === 0 ? 'ge-badge-success' : 'ge-badge-warning'}`} style={{ padding: 8 }}>
+                Diferencia de caja: ${diferenciaPreview.toLocaleString('es-AR')} ({diferenciaPreview === 0 ? 'Caja cuadrada' : 'Con diferencia'})
+              </div>
+              <div>
+                <label className="ge-label">Observaciones de arqueo / envases</label>
+                <textarea className="ge-textarea" rows={2} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="ge-btn" onClick={() => setModalItem(null)}>Cancelar</button>
+                <button type="submit" className="ge-btn ge-btn-primary">Confirmar Cierre</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

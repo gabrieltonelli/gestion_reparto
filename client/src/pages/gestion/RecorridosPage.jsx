@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit, Users, X } from 'lucide-react';
+import { Plus, Edit, Users, X, Sparkles } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 
 export default function RecorridosPage() {
@@ -9,6 +9,7 @@ export default function RecorridosPage() {
   const [puntos, setPuntos] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [optMsg, setOptMsg] = useState('');
   const [form, setForm] = useState({
     nombre: '',
     descripcion: '',
@@ -99,6 +100,13 @@ export default function RecorridosPage() {
     loadAll();
   };
 
+  const handleOptimize = async (recorrido) => {
+    setOptMsg('');
+    const res = await apiFetch(`/gestion/recorridos/${recorrido.id}/optimizar`, { method: 'POST' });
+    setOptMsg(res.message);
+    loadAll();
+  };
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -113,6 +121,8 @@ export default function RecorridosPage() {
         </button>
       </div>
 
+      {optMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{optMsg}</div>}
+
       <div className="ge-grid-2">
         {recorridos.map((r) => (
           <div key={r.id} className="ge-card" style={{ borderLeft: `5px solid ${r.color_hex || '#0284c7'}` }}>
@@ -124,9 +134,14 @@ export default function RecorridosPage() {
                   {r.puntoDespacho?.nombre || '-'}
                 </div>
               </div>
-              <button type="button" className="ge-btn ge-btn-sm" onClick={() => openEdit(r)}>
-                <Edit size={14} /> Editar
-              </button>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => handleOptimize(r)}>
+                  <Sparkles size={14} /> Optimizar Orden
+                </button>
+                <button type="button" className="ge-btn ge-btn-sm" onClick={() => openEdit(r)}>
+                  <Edit size={14} /> Editar
+                </button>
+              </div>
             </div>
 
             <div style={{ marginTop: 12 }}>

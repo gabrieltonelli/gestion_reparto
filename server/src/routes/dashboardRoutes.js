@@ -8,6 +8,8 @@ const {
   SolicitudReclamo,
   MovimientoCuentaCorriente,
   ConfiguracionEmpresa,
+  Producto,
+  PlanPromocion,
 } = require('../models');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const emailService = require('../services/emailService');
@@ -128,6 +130,45 @@ router.get('/resumen', async (req, res) => {
       limit: 5,
     });
 
+    // Alertas inteligentes de negocio parametrizadas por env vars
+    const debtThreshold = Number(process.env.ALERT_DEBT_THRESHOLD || 15000);
+    const lowStockThreshold = Number(process.env.ALERT_LOW_STOCK_THRESHOLD || 50);
+    const expiryDays = Number(process.env.ALERT_PROMO_EXPIRY_DAYS || 15);
+    const futureLimitStr = getDateStr(expiryDays);
+
+    const [deudoresCriticos, stockBajo, planesPorVencer, entregasAusentes] = await Promise.all([
+      Cliente.findAll({
+        where: { activo: true, saldo_cuenta_corriente: { [Op.gte]: debtThreshold } },
+        attributes: ['id', 'codigo_cliente', 'nombre_completo', 'saldo_cuenta_corriente'],
+        order: [['saldo_cuenta_corriente', 'DESC']],
+        limit: 5,
+      }),
+      Producto.findAll({
+        where: { activo: true, stock_disponible: { [Op.lte]: lowStockThreshold } },
+        attributes: ['id', 'sku', 'nombre', 'stock_disponible'],
+        order: [['stock_disponible', 'ASC']],
+        limit: 5,
+      }),
+      PlanPromocion.findAll({
+        where: {
+          activo: true,
+          vigente_hasta: { [Op.between]: [todayStr, futureLimitStr] },
+        },
+        attributes: ['id', 'tipo', 'nombre', 'vigente_hasta'],
+        order: [['vigente_hasta', 'ASC']],
+        limit: 5,
+      }),
+      Entrega.findAll({
+        where: {
+          estado: { [Op.in]: ['ausente', 'reprogramado'] },
+          created_at: { [Op.gte]: sevenDaysAgo },
+        },
+        include: [{ model: Cliente, as: 'cliente', attributes: ['id', 'nombre_completo'] }],
+        order: [['updated_at', 'DESC']],
+        limit: 5,
+      }),
+    ]);
+
     return res.json({
       empresa: config,
       kpis: {
@@ -146,6 +187,13 @@ router.get('/resumen', async (req, res) => {
         ultimos7Dias: Object.values(serieMap),
         estadosEntrega: Object.entries(estadosConteo).map(([estado, cantidad]) => ({ estado, cantidad })),
         formasPago: formasPagoSerie.length > 0 ? formasPagoSerie : [{ name: 'SIN PAGOS', value: 0 }],
+      },
+      alertas: {
+        umbrales: { debtThreshold, lowStockThreshold, expiryDays },
+        deudoresCriticos,
+        stockBajo,
+        planesPorVencer,
+        entregasAusentes,
       },
       ultimasSolicitudes,
     });

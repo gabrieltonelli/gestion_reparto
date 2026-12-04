@@ -30,7 +30,7 @@ router.get('/cliente/:qrToken', async (req, res) => {
       return res.status(404).json({ error: 'Código QR inválido o cliente inactivo.' });
     }
 
-    const [empresa, productos, promociones] = await Promise.all([
+    const [empresa, productos, promociones, misSolicitudes] = await Promise.all([
       ConfiguracionEmpresa.findOne({ attributes: ['nombre_empresa', 'tipo_servicio', 'simbolo_moneda'] }),
       Producto.findAll({
         where: { activo: true },
@@ -41,6 +41,12 @@ router.get('/cliente/:qrToken', async (req, res) => {
         where: { activo: true, tipo: 'promocion' },
         attributes: ['id', 'nombre', 'descripcion', 'precio', 'descuento_porcentaje', 'vigente_hasta'],
       }),
+      SolicitudReclamo.findAll({
+        where: { cliente_id: cliente.id },
+        attributes: ['id', 'numero_ticket', 'tipo', 'titulo', 'estado', 'respuesta_gestion', 'created_at'],
+        order: [['created_at', 'DESC']],
+        limit: 5,
+      }),
     ]);
 
     return res.json({
@@ -48,6 +54,7 @@ router.get('/cliente/:qrToken', async (req, res) => {
       empresa,
       productos,
       promociones,
+      misSolicitudes,
     });
   } catch (err) {
     return res.status(500).json({ error: 'Error al consultar información del cliente.' });

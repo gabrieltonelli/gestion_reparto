@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Plus, QrCode, Edit, RefreshCw, ExternalLink, Download, Search, X } from 'lucide-react';
+import { Plus, QrCode, Edit, RefreshCw, ExternalLink, Download, Search, X, Printer } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import { downloadCsv } from '../../utils/exportCsv';
 import MapPicker from '../../components/MapPicker';
 
 export default function ClientesPage() {
@@ -11,6 +12,7 @@ export default function ClientesPage() {
   const [q, setQ] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [qrModal, setQrModal] = useState({ open: false, cliente: null, dataUrl: '', portalUrl: '' });
+  const [batchQrModal, setBatchQrModal] = useState({ open: false, items: [] });
   const [form, setForm] = useState({
     nombre_completo: '',
     razon_social: '',
@@ -118,6 +120,35 @@ export default function ClientesPage() {
     openQrModal(res.cliente);
   };
 
+  const openBatchQr = async () => {
+    const items = await Promise.all(
+      clientes.map(async (c) => {
+        const url = `${window.location.origin}/cliente/${c.qr_token}`;
+        const dataUrl = await QRCode.toDataURL(url, { width: 170, margin: 1 });
+        return { cliente: c, dataUrl, url };
+      })
+    );
+    setBatchQrModal({ open: true, items });
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `clientes-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Codigo', 'Nombre', 'Telefono', 'Email', 'Direccion', 'Localidad', 'Plan', 'Saldo Cta Cte', 'Envases Comodato'],
+      clientes.map((c) => [
+        c.codigo_cliente,
+        c.nombre_completo,
+        c.telefono || '',
+        c.email || '',
+        `${c.direccion} ${c.piso_depto || ''}`.trim(),
+        c.localidad || '',
+        c.plan?.nombre || 'Sin plan',
+        c.saldo_cuenta_corriente,
+        c.envases_en_comodato,
+      ])
+    );
+  };
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -127,9 +158,17 @@ export default function ClientesPage() {
             Administración de domicilios, planes asignados y código QR único por cliente.
           </p>
         </div>
-        <button type="button" className="ge-btn ge-btn-primary" onClick={openNew}>
-          <Plus size={16} /> Nuevo Cliente
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="ge-btn" onClick={handleExportCsv}>
+            <Download size={16} /> Exportar CSV
+          </button>
+          <button type="button" className="ge-btn" onClick={openBatchQr}>
+            <Printer size={16} /> Imprimir Etiquetas QR
+          </button>
+          <button type="button" className="ge-btn ge-btn-primary" onClick={openNew}>
+            <Plus size={16} /> Nuevo Cliente
+          </button>
+        </div>
       </div>
 
       <div className="ge-card" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -295,6 +334,46 @@ export default function ClientesPage() {
               <button type="button" className="ge-btn ge-btn-sm" onClick={() => regenerateQr(qrModal.cliente)}>
                 <RefreshCw size={14} /> Regenerar Token
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {batchQrModal.open && (
+        <div className="ge-modal-backdrop" role="dialog" aria-modal="true" aria-label="Etiquetas QR para imprimir">
+          <div className="ge-modal" style={{ maxWidth: 820 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0 }}>Etiquetas QR para Dispensers y Domicilios ({batchQrModal.items.length})</h3>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => window.print()}>
+                  <Printer size={14} /> Imprimir
+                </button>
+                <button type="button" className="ge-btn ge-btn-sm" onClick={() => setBatchQrModal({ open: false, items: [] })}>
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
+              {batchQrModal.items.map(({ cliente, dataUrl }) => (
+                <div
+                  key={cliente.id}
+                  style={{
+                    border: '1px dashed var(--border-color)',
+                    borderRadius: 10,
+                    padding: 12,
+                    textAlign: 'center',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                  }}
+                >
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0284c7' }}>GESTIÓN DE ENTREGAS · PEDIDOS Y RECLAMOS</div>
+                  <img src={dataUrl} alt={`QR ${cliente.codigo_cliente}`} style={{ width: 140, height: 140, margin: '6px auto' }} />
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{cliente.nombre_completo}</div>
+                  <div style={{ fontSize: '0.75rem', color: '#475569' }}>
+                    {cliente.codigo_cliente} · {cliente.direccion}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

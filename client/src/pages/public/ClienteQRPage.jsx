@@ -20,10 +20,14 @@ export default function ClienteQRPage() {
   const [sending, setSending] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  useEffect(() => {
+  const loadPortal = () => {
     apiFetch(`/public/cliente/${qrToken}`)
       .then((res) => setInfo(res))
       .catch((err) => setError(err.message));
+  };
+
+  useEffect(() => {
+    loadPortal();
   }, [qrToken]);
 
   const handleSubmit = async (e) => {
@@ -58,6 +62,7 @@ export default function ClienteQRPage() {
       setNuevaDireccion('');
       setNuevaLocalidad('');
       setNuevoPisoDepto('');
+      loadPortal();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -190,6 +195,39 @@ export default function ClienteQRPage() {
       )}
 
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+
+      {Array.isArray(info.misSolicitudes) && info.misSolicitudes.length > 0 && (
+        <div className="ge-card" style={{ marginTop: 14 }}>
+          <h3 style={{ marginTop: 0, fontSize: '1rem' }}>Mis Últimas Solicitudes</h3>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {info.misSolicitudes.map((sol) => (
+              <div
+                key={sol.id}
+                style={{
+                  padding: 10,
+                  borderRadius: 8,
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-subtle)',
+                  fontSize: '0.84rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>{sol.numero_ticket}</strong>
+                  <span className={`ge-badge ${sol.estado === 'resuelto' ? 'ge-badge-success' : 'ge-badge-warning'}`}>
+                    {sol.estado}
+                  </span>
+                </div>
+                <div style={{ fontWeight: 600, marginTop: 4 }}>{sol.titulo}</div>
+                {sol.respuesta_gestion && (
+                  <div style={{ color: 'var(--text-soft)', marginTop: 3 }}>
+                    Respuesta: {sol.respuesta_gestion}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

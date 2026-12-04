@@ -15,6 +15,7 @@ const solicitudesRoutes = require('./routes/solicitudesRoutes');
 const publicClienteRoutes = require('./routes/publicClienteRoutes');
 const pushRoutes = require('./routes/pushRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
+const rendicionesRoutes = require('./routes/rendicionesRoutes');
 const emailService = require('./services/emailService');
 const { requireAuth, requireRole } = require('./middlewares/auth');
 
@@ -92,6 +93,7 @@ app.use('/api/solicitudes', solicitudesRoutes);
 app.use('/api/public', publicClienteRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/rendiciones', rendicionesRoutes);
 
 app.use((err, req, res, next) => {
   console.error('[Express Unhandled Error]:', err);

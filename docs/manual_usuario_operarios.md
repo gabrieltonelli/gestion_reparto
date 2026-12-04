@@ -12,9 +12,12 @@ La App de Operario está pensada para usarse cómodamente desde cualquier smartp
 
 1. Abrí la aplicación en el celular e ingresá con tu correo y contraseña (o con Google).
 2. En la pantalla principal **Mi Ruta** vas a ver:
+   - La tarjeta **Hoja de Carga y Mi Caja del Día**, que te muestra qué productos tenés que cargar en el vehículo, cuánto efectivo llevás cobrado en mano, tus cobros digitales y cuántos envases entregaste/recuperaste.
    - Tu **estado de geolocalización en vivo** (indica si Administración tiene habilitado tu seguimiento GPS).
+   - Un **buscador rápido** para encontrar enseguida un cliente o dirección.
    - La lista ordenada de **paradas asignadas para hoy**, con la distancia aproximada en metros desde tu ubicación actual.
-   - El botón **"Abrir Maps"** para iniciar la navegación con Google Maps directo hasta la puerta del cliente.
+   - El botón **"Abrir Maps"** para iniciar la navegación con Google Maps y el botón **"WhatsApp"** para avisarle al cliente que estás en camino.
+   - Si te quedás sin señal en la calle, el registro se guarda en el teléfono y se sincroniza automáticamente apenas recuperás conexión (**Modo Offline**).
 
 ![Pantalla principal de ruta del operario en celular](screenshots/operario-mobile-ruta.png)
 
@@ -27,8 +30,8 @@ Cuando llegás al domicilio del cliente:
 2. Elegí el resultado de la visita (**Entregado**, **Cliente ausente** o **Reprogramado**).
 3. Indicá el **importe total**, el **monto cobrado** en el momento y la **forma de pago** (Efectivo, Transferencia, Mercado Pago o A Cuenta Corriente).
 4. Si trabajás con envases retornables (como bidones o cajones), cargá cuántos **envases entregaste** y cuántos **envases vacíos devolvió** el cliente.
-5. Agregá **anotaciones** si hace falta (por ejemplo: *"Dejó 2 vacíos en portería"*).
-6. Tocá **"Confirmar Entrega"**. El sistema actualiza automáticamente la agenda y la cuenta corriente del cliente.
+5. Agregá **anotaciones** si hace falta (por ejemplo: *"Dejó 2 vacíos en portería"*) y, si querés conformidad, pedile al cliente que realice su **firma digital** con el dedo en el recuadro blanco.
+6. Tocá **"Confirmar Entrega"**. El sistema actualiza automáticamente la agenda, descuenta el stock, actualiza la cuenta corriente y genera un **número de recibo** que podés enviarle al cliente por **WhatsApp**.
 
 ![Modal de registro de entrega y cobro en celular](screenshots/operario-mobile-entrega.png)
 
@@ -63,4 +66,4 @@ Desde allí el cliente puede:
 2. **Reclamo**: Enviar un aviso si tuvo algún problema con un producto, envase o dispenser.
 3. **Domicilio**: Avisar que se muda e indicar su nueva dirección, piso/depto y localidad.
 
-Al enviar el formulario, el cliente recibe un **número de ticket** de confirmación y el equipo de Gestión recibe una notificación al instante. Por privacidad, el portal QR nunca muestra saldos ni movimientos financieros.
+Al enviar el formulario, el cliente recibe un **número de ticket** de confirmación y el equipo de Gestión recibe una notificación al instante. Debajo del formulario, en **Mis Últimas Solicitudes**, el cliente puede consultar en todo momento el estado y la respuesta de sus pedidos o reclamos. Por privacidad, el portal QR nunca muestra saldos ni movimientos financieros.

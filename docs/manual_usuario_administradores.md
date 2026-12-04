@@ -22,6 +22,7 @@ Al ingresar como Administrador o SysAdmin, lo primero que ves es el **Tablero Pr
 - Cantidad de **operarios activos en la calle**.
 - **Envases en comodato** en poder de los clientes.
 - Gráficos de los últimos 7 días y distribución por forma de pago.
+- Panel de **Alertas Inteligentes de Negocio**: avisa automáticamente clientes con saldo alto, productos con stock bajo, planes o promociones próximos a vencer y entregas ausentes/reprogramadas.
 - Botón **"Enviar Informe por Email"** para mandar el resumen diario a gerencia.
 
 ### Modo Claro
@@ -38,8 +39,11 @@ En la sección **Clientes y QR**:
 1. Podés dar de alta nuevos clientes, indicar su dirección, piso/depto, referencias de llegada y marcar su ubicación exacta haciendo clic en el mapa.
 2. Podés asignarle un **Plan o Abono** y su **Punto de Despacho** habitual.
 3. Tocando el botón **QR** de cada cliente se genera su **Código QR único**. Podés descargarlo como imagen o imprimirlo para entregárselo al cliente (por ejemplo pegado en su dispenser o puerta).
+4. Además contás con **"Imprimir Etiquetas QR"** para imprimir en una sola hoja las credenciales QR de toda la cartera de clientes, y **"Exportar CSV"** para abrir la lista en Excel.
 
 ![Listado de clientes y modal de QR único](screenshots/clientes-qr.png)
+
+![Grilla imprimible de etiquetas QR](screenshots/etiquetas-qr.png)
 
 ---
 
@@ -48,6 +52,7 @@ En la sección **Clientes y QR**:
 En **Recorridos (M:N)** podés armar las rutas de trabajo (por ejemplo *Ruta Centro* o *Ruta Palermo*):
 - Elegís qué **operarios** pueden cubrir cada recorrido (podés asignar varios operarios a un mismo recorrido y un mismo operario puede participar en varios recorridos).
 - Seleccionás y ordenás las **paradas de clientes** que integran la ruta.
+- Con el botón **"Optimizar Orden"**, el sistema reordena automáticamente las paradas calculando el recorrido más corto desde el punto de despacho para ahorrar kilómetros y combustible.
 
 ![Gestión de recorridos y asignación múltiple de operarios](screenshots/recorridos.png)
 
@@ -57,8 +62,8 @@ En **Recorridos (M:N)** podés armar las rutas de trabajo (por ejemplo *Ruta Cen
 
 En **Agenda Reparto** programás las salidas por fecha:
 1. Tocás **"Programar Salida"**, elegís la fecha, el recorrido y el operario responsable.
-2. El sistema genera automáticamente todas las entregas del día en orden.
-3. A medida que el repartidor avanza en la calle, ves en tiempo real qué entregas están pendientes o completadas, cuánto se cobró y sus anotaciones.
+2. El sistema genera automáticamente todas las entregas del día en orden (y podés reordenar las pendientes con **"Optimizar Paradas"**).
+3. A medida que el repartidor avanza en la calle, ves en tiempo real qué entregas están pendientes o completadas, cuánto se cobró, su **número de recibo y firma digital** del cliente, y podés **Reprogramar** entregas pendientes o ausentes a otra fecha con un clic.
 
 ![Agenda diaria de reparto](screenshots/agenda.png)
 
@@ -68,9 +73,20 @@ En **Agenda Reparto** programás las salidas por fecha:
 
 En **Cuenta Corriente** podés revisar el saldo actualizado de cada cliente y su historial completo de cargos y pagos:
 - Tocá **"Registrar Pago / Ajuste"** para cargar un cobro (Efectivo, Transferencia, Mercado Pago, etc.), número de comprobante y observaciones.
-- Tocá **"Enviar Resumen"** para enviarle al cliente su estado de cuenta por correo electrónico.
+- Tocá **"Facturar Abonos del Mes"** para generar en un solo paso los cargos mensuales de todos los clientes con plan activo (sin duplicar si el período ya fue facturado).
+- Tocá **"Enviar Resumen"** para enviarle al cliente su estado de cuenta por correo electrónico, o **"Exportar CSV"** para bajar los saldos a Excel.
 
 ![Cuenta corriente y movimientos de clientes](screenshots/cuenta-corriente.png)
+
+---
+
+## 6.1 Rendición de Caja y Envases por Jornada
+
+En **Rendiciones Caja** controlás el cierre de cada repartidor al volver del recorrido:
+- Ves el **efectivo esperado** según lo cobrado en entregas, los montos **digitales** (Transferencia / Mercado Pago), lo pasado a **Cuenta Corriente** y los **envases entregados vs. devueltos**.
+- Tocando **"Cerrar Rendición"**, ingresás el efectivo contado físicamente y el sistema calcula al instante si la caja cuadra o si existe diferencia, dejando todo auditado.
+
+![Rendición diaria de caja y envases](screenshots/rendiciones.png)
 
 ---
 

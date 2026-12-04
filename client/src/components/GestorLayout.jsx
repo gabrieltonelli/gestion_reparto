@@ -21,6 +21,7 @@ import {
   Bell,
   MessageSquarePlus,
   Truck,
+  Calculator,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -32,6 +33,7 @@ const NAV_ITEMS = [
   { to: '/gestion/mapa-vivo', label: 'Mapa en Vivo', icon: MapPin },
   { to: '/gestion/clientes', label: 'Clientes y QR', icon: Users },
   { to: '/gestion/cuenta-corriente', label: 'Cuenta Corriente', icon: Wallet },
+  { to: '/gestion/rendiciones', label: 'Rendiciones Caja', icon: Calculator },
   { to: '/gestion/recorridos', label: 'Recorridos (M:N)', icon: Route },
   { to: '/gestion/agenda', label: 'Agenda Reparto', icon: Calendar },
   { to: '/gestion/puntos-despacho', label: 'Puntos Despacho', icon: Warehouse },

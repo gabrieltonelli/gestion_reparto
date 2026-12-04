@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Wallet, Mail, PlusCircle, X } from 'lucide-react';
+import { Wallet, Mail, PlusCircle, X, Download, Receipt } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import { downloadCsv } from '../../utils/exportCsv';
 
 export default function CuentaCorrientePage() {
   const [clientes, setClientes] = useState([]);
@@ -9,6 +10,7 @@ export default function CuentaCorrientePage() {
   const [payModal, setPayModal] = useState(false);
   const [form, setForm] = useState({ tipo: 'pago', monto: '', forma_pago: 'efectivo', comprobante_ref: '', anotaciones: '' });
   const [statusMsg, setStatusMsg] = useState('');
+  const [periodoAbono, setPeriodoAbono] = useState(new Date().toISOString().slice(0, 7));
 
   const loadClientes = async () => {
     const res = await apiFetch('/cuenta-corriente/clientes');
@@ -53,6 +55,29 @@ export default function CuentaCorrientePage() {
     }
   };
 
+  const handleFacturarAbonos = async () => {
+    setStatusMsg('');
+    try {
+      const res = await apiFetch('/cuenta-corriente/facturar-abonos', {
+        method: 'POST',
+        body: JSON.stringify({ periodo: periodoAbono }),
+      });
+      setStatusMsg(res.message);
+      await loadClientes();
+      if (selected) await selectCliente(selected.id);
+    } catch (err) {
+      setStatusMsg(`Error: ${err.message}`);
+    }
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `cuenta-corriente-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Codigo', 'Cliente', 'Direccion', 'Saldo', 'Envases Comodato'],
+      clientes.map((c) => [c.codigo_cliente, c.nombre_completo, c.direccion, c.saldo_cuenta_corriente, c.envases_en_comodato])
+    );
+  };
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -61,6 +86,15 @@ export default function CuentaCorrientePage() {
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Control de saldos, formas de pago, ajustes y envío de resúmenes por correo.
           </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input type="month" className="ge-input" style={{ width: 'auto' }} value={periodoAbono} onChange={(e) => setPeriodoAbono(e.target.value)} />
+          <button type="button" className="ge-btn ge-btn-primary" onClick={handleFacturarAbonos}>
+            <Receipt size={15} /> Facturar Abonos del Mes
+          </button>
+          <button type="button" className="ge-btn" onClick={handleExportCsv}>
+            <Download size={15} /> Exportar CSV
+          </button>
         </div>
       </div>
 

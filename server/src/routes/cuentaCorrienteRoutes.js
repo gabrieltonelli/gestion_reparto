@@ -5,6 +5,7 @@ const {
   MovimientoCuentaCorriente,
   Usuario,
   ConfiguracionEmpresa,
+  PlanPromocion,
 } = require('../models');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const emailService = require('../services/emailService');
@@ -111,6 +112,78 @@ router.post('/clientes/:clienteId/enviar-resumen', async (req, res) => {
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ error: err.message || 'No se pudo enviar el estado de cuenta.' });
+  }
+});
+
+/**
+ * POST /api/cuenta-corriente/facturar-abonos
+ * Genera el cargo mensual del plan asignado a cada cliente activo evitando duplicados por período.
+ */
+router.post('/facturar-abonos', async (req, res) => {
+  try {
+    const periodo = String(req.body.periodo || new Date().toISOString().slice(0, 7)).trim();
+    if (!/^\d{4}-\d{2}$/.test(periodo)) {
+      return res.status(400).json({ error: 'Formato de período inválido. Use AAAA-MM (ej: 2026-12).' });
+    }
+
+    const refCodigo = `ABONO-${periodo}`;
+    const clientes = await Cliente.findAll({
+      where: { activo: true },
+      include: [{ model: PlanPromocion, as: 'plan' }],
+    });
+
+    const summary = await withAudit(
+      { ...req, actionDesc: `Facturación masiva de abonos período ${periodo}` },
+      async (transaction) => {
+        let facturados = 0;
+        let omitidos = 0;
+        let montoTotal = 0;
+
+        for (const cli of clientes) {
+          if (!cli.plan || !cli.plan.activo || cli.plan.tipo !== 'plan' || Number(cli.plan.precio) <= 0) {
+            continue;
+          }
+
+          const yaFacturado = await MovimientoCuentaCorriente.findOne({
+            where: { cliente_id: cli.id, comprobante_ref: refCodigo },
+            transaction,
+          });
+          if (yaFacturado) {
+            omitidos++;
+            continue;
+          }
+
+          const precio = Number(cli.plan.precio);
+          await MovimientoCuentaCorriente.create(
+            {
+              cliente_id: cli.id,
+              tipo: 'cargo',
+              monto: precio,
+              comprobante_ref: refCodigo,
+              anotaciones: `Abono mensual ${periodo} - ${cli.plan.nombre}`,
+              registrado_por_id: req.user.id,
+              fecha_movimiento: new Date(),
+            },
+            { transaction }
+          );
+
+          const nuevoSaldo = Math.round((Number(cli.saldo_cuenta_corriente || 0) + precio) * 100) / 100;
+          await cli.update({ saldo_cuenta_corriente: nuevoSaldo }, { transaction });
+          facturados++;
+          montoTotal += precio;
+        }
+
+        return { periodo, facturados, omitidos, montoTotal: Math.round(montoTotal * 100) / 100 };
+      }
+    );
+
+    return res.json({
+      message: `Facturación ${periodo} completada: ${summary.facturados} clientes facturados (${summary.omitidos} ya tenían el período facturado).`,
+      ...summary,
+    });
+  } catch (err) {
+    console.error('[POST /api/cuenta-corriente/facturar-abonos Error]:', err);
+    return res.status(500).json({ error: err.message });
   }
 });
 

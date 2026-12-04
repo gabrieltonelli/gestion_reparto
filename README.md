@@ -27,9 +27,9 @@ Aplicación web progresiva (**PWA**) desarrollada en arquitectura **Monorepo Des
 
 | Módulo / App | Acceso | Funcionalidades Principales |
 | :--- | :--- | :--- |
-| **App de Gestión** | `sysadmin`, `administrador` (`/gestion`) | Dashboard ejecutivo con gráficos y envío de informe por email; Mapa en vivo de operarios; Gestión de Clientes y QR único; Cuenta Corriente y pagos; Recorridos M:N con operarios y paradas; Agenda de reparto; Puntos de despacho; Productos y Planes/Promociones con vigencias; Bandeja de solicitudes/reclamos/cambios de domicilio; Usuarios y control de habilitación de GPS por operario; Visor de Auditoría; Configuración y Feedback. |
-| **App de Operario** | `operario` (`/operario`) | PWA mobile-first: envío automático de geolocalización en tiempo real (controlado desde Gestión), proximidad en metros a cada parada, apertura directa en Google Maps, registro de entrega/cobro/envases con anotaciones, cobros rápidos y alta de reclamos. |
-| **App del Cliente (QR)** | Público vía QR único (`/cliente/:qrToken`) | Portal mobile accesible mediante el QR único entregado al cliente: permite enviar **Pedidos Personalizados**, **Reclamos/Consultas** y **Solicitudes de Cambio de Domicilio** sin exponer saldos ni información financiera sensible. |
+| **App de Gestión** | `sysadmin`, `administrador` (`/gestion`) | Dashboard ejecutivo con gráficos, **Alertas Inteligentes de Negocio** y envío de informe por email; Mapa en vivo de operarios; Gestión de Clientes, **Exportación CSV** e **Impresión masiva de Etiquetas QR**; Cuenta Corriente, pagos y **Facturación Masiva de Abonos Mensuales**; **Rendición Diaria de Caja y Envases**; Recorridos M:N con **Optimizador Geográfico (Km)**; Agenda de reparto con **Reprogramación de entregas** y **Visor de Recibo/Firma Digital**; Puntos de despacho; Productos (con descuento automático de stock al entregar) y Planes/Promociones con vigencias; Bandeja de solicitudes/reclamos/cambios de domicilio; Usuarios y control de habilitación de GPS por operario; Visor de Auditoría; Configuración y Feedback. |
+| **App de Operario** | `operario` (`/operario`) | PWA mobile-first: **Hoja de Carga del vehículo y Mi Caja del Día**, **soporte offline con cola de sincronización automática**, buscador de paradas, envío automático de geolocalización en tiempo real, proximidad en metros, apertura en Google Maps, aviso y envío de comprobante por **WhatsApp**, registro de entrega/cobro/envases con **Firma Digital en pantalla**, cobros rápidos y alta de reclamos. |
+| **App del Cliente (QR)** | Público vía QR único (`/cliente/:qrToken`) | Portal mobile accesible mediante el QR único entregado al cliente: permite enviar **Pedidos Personalizados**, **Reclamos/Consultas**, **Solicitudes de Cambio de Domicilio** y **consultar el estado de sus últimas solicitudes** sin exponer saldos ni información financiera sensible. |
 
 ---
 
@@ -57,6 +57,7 @@ Variables destacadas en `server/.env`:
 - `EMAILS_SYSADMINS` (lista de correos con rol `sysadmin` automático)
 - `AUTH_BYPASS_ENABLED` (`true` solo en desarrollo local; `false` en producción)
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (generar con `npx web-push generate-vapid-keys`)
+- `ALERT_DEBT_THRESHOLD`, `ALERT_LOW_STOCK_THRESHOLD`, `ALERT_PROMO_EXPIRY_DAYS` (umbrales configurables para alertas inteligentes del Dashboard)
 - `SMTP_*`, `ALERTA_SMTP_*`, `EMAIL_TEST_MODE`, `EMAIL_TEST_RECIPIENT`
 
 ---

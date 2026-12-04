@@ -11,7 +11,8 @@ import {
   Pie,
   Cell,
 } from 'recharts';
-import { Mail, RefreshCw, Truck, CheckCircle2, Wallet, AlertCircle, Users, Package } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Mail, RefreshCw, Truck, CheckCircle2, Wallet, AlertCircle, Users, Package, AlertTriangle } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 
 const COLORS = ['#0284c7', '#059669', '#f59e0b', '#7c3aed', '#ef4444'];
@@ -53,7 +54,7 @@ export default function DashboardPage() {
     return <div className="ge-card">Cargando métricas del tablero ejecutivo...</div>;
   }
 
-  const { kpis, series, empresa, ultimasSolicitudes } = data;
+  const { kpis, series, empresa, ultimasSolicitudes, alertas } = data;
   const sym = empresa?.simbolo_moneda || '$';
 
   return (
@@ -164,6 +165,91 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {alertas && (
+        <div className="ge-card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <AlertTriangle size={18} color="var(--warning)" />
+            <h3 style={{ margin: 0 }}>Alertas Inteligentes de Negocio</h3>
+          </div>
+          <div className="ge-grid-kpi" style={{ marginBottom: 0 }}>
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 6 }}>
+                Deudores &ge; {sym}{alertas.umbrales?.debtThreshold?.toLocaleString('es-AR')} ({alertas.deudoresCriticos?.length || 0})
+              </div>
+              {(alertas.deudoresCriticos || []).length === 0 ? (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-soft)' }}>Sin saldos críticos</div>
+              ) : (
+                alertas.deudoresCriticos.map((d) => (
+                  <div key={d.id} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+                    <span>{d.nombre_completo}</span>
+                    <strong>{sym}{Number(d.saldo_cuenta_corriente).toLocaleString('es-AR')}</strong>
+                  </div>
+                ))
+              )}
+              <Link to="/gestion/cuenta-corriente" style={{ fontSize: '0.78rem', display: 'inline-block', marginTop: 6 }}>
+                Ver Cuenta Corriente →
+              </Link>
+            </div>
+
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 6 }}>
+                Stock Bajo (&le; {alertas.umbrales?.lowStockThreshold}) ({alertas.stockBajo?.length || 0})
+              </div>
+              {(alertas.stockBajo || []).length === 0 ? (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-soft)' }}>Stock saludable</div>
+              ) : (
+                alertas.stockBajo.map((p) => (
+                  <div key={p.id} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+                    <span>{p.nombre}</span>
+                    <strong>{p.stock_disponible}</strong>
+                  </div>
+                ))
+              )}
+              <Link to="/gestion/productos-planes" style={{ fontSize: '0.78rem', display: 'inline-block', marginTop: 6 }}>
+                Ver Productos →
+              </Link>
+            </div>
+
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 6 }}>
+                Planes/Promos por vencer ({alertas.planesPorVencer?.length || 0})
+              </div>
+              {(alertas.planesPorVencer || []).length === 0 ? (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-soft)' }}>Sin vencimientos próximos</div>
+              ) : (
+                alertas.planesPorVencer.map((pl) => (
+                  <div key={pl.id} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+                    <span>{pl.nombre}</span>
+                    <strong>{pl.vigente_hasta}</strong>
+                  </div>
+                ))
+              )}
+              <Link to="/gestion/productos-planes" style={{ fontSize: '0.78rem', display: 'inline-block', marginTop: 6 }}>
+                Gestionar Vigencias →
+              </Link>
+            </div>
+
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 6 }}>
+                Ausentes / Reprogramadas ({alertas.entregasAusentes?.length || 0})
+              </div>
+              {(alertas.entregasAusentes || []).length === 0 ? (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-soft)' }}>Sin entregas pendientes de reprogramar</div>
+              ) : (
+                alertas.entregasAusentes.map((e) => (
+                  <div key={e.id} style={{ fontSize: '0.8rem', marginBottom: 2 }}>
+                    {e.cliente?.nombre_completo} ({e.estado})
+                  </div>
+                ))
+              )}
+              <Link to="/gestion/agenda" style={{ fontSize: '0.78rem', display: 'inline-block', marginTop: 6 }}>
+                Ir a Agenda →
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="ge-card">
         <h3 style={{ marginTop: 0 }}>Últimas Solicitudes y Reclamos</h3>

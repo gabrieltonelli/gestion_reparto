@@ -79,6 +79,14 @@ const Entrega = sequelize.define(
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    numero_recibo: {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+    },
+    firma_cliente_dataurl: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
     entregado_at: {
       type: DataTypes.DATE,
       allowNull: true,
@@ -423,6 +431,97 @@ const Auditoria = sequelize.define(
   }
 );
 
+const RendicionDiaria = sequelize.define(
+  'RendicionDiaria',
+  {
+    id: {
+      type: DataTypes.UUID,
+      defaultValue: DataTypes.UUIDV4,
+      primaryKey: true,
+    },
+    agenda_id: {
+      type: DataTypes.UUID,
+      allowNull: false,
+      unique: true,
+    },
+    operario_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    fecha: {
+      type: DataTypes.DATEONLY,
+      allowNull: false,
+    },
+    efectivo_esperado: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    efectivo_rendido: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    diferencia_efectivo: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    transferencias_total: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    mercadopago_total: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    cuenta_corriente_total: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    envases_entregados: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    envases_devueltos: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    estado: {
+      type: DataTypes.STRING(30),
+      allowNull: false,
+      defaultValue: 'abierta',
+      validate: { isIn: [['abierta', 'rendida', 'observada']] },
+    },
+    observaciones: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    cerrado_por_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    cerrado_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+  },
+  {
+    tableName: 'rendiciones_diarias',
+    indexes: [
+      { fields: ['agenda_id'] },
+      { fields: ['operario_id'] },
+      { fields: ['fecha'] },
+      { fields: ['estado'] },
+    ],
+  }
+);
+
 module.exports = {
   Entrega,
   MovimientoCuentaCorriente,
@@ -431,4 +530,5 @@ module.exports = {
   PushSubscription,
   FeedbackApp,
   Auditoria,
+  RendicionDiaria,
 };

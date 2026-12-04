@@ -21,6 +21,7 @@ const {
   PushSubscription,
   FeedbackApp,
   Auditoria,
+  RendicionDiaria,
 } = require('./trackingModels');
 
 // Asociaciones
@@ -105,6 +106,11 @@ UbicacionOperario.belongsTo(AgendaReparto, { foreignKey: 'agenda_id', as: 'agend
 PushSubscription.belongsTo(Usuario, { foreignKey: 'usuario_id', as: 'usuario' });
 FeedbackApp.belongsTo(Usuario, { foreignKey: 'usuario_id', as: 'usuario' });
 
+AgendaReparto.hasOne(RendicionDiaria, { foreignKey: 'agenda_id', as: 'rendicion' });
+RendicionDiaria.belongsTo(AgendaReparto, { foreignKey: 'agenda_id', as: 'agenda' });
+RendicionDiaria.belongsTo(Usuario, { foreignKey: 'operario_id', as: 'operario' });
+RendicionDiaria.belongsTo(Usuario, { foreignKey: 'cerrado_por_id', as: 'cerradoPor' });
+
 module.exports = {
   sequelize,
   ConfiguracionEmpresa,
@@ -124,4 +130,5 @@ module.exports = {
   PushSubscription,
   FeedbackApp,
   Auditoria,
+  RendicionDiaria,
 };

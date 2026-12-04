@@ -120,6 +120,50 @@ router.get('/mi-jornada', async (req, res) => {
       ConfiguracionEmpresa.findOne(),
     ]);
 
+    // Hoja de Carga del vehículo y Resumen de Caja del operario en la jornada
+    const cargaMap = {};
+    const resumenCaja = {
+      efectivo: 0,
+      transferencia: 0,
+      mercadopago: 0,
+      cuenta_corriente: 0,
+      envases_entregados: 0,
+      envases_devueltos: 0,
+      entregas_completadas: 0,
+      entregas_totales: 0,
+    };
+
+    for (const ag of agendas) {
+      for (const ent of ag.entregas || []) {
+        resumenCaja.entregas_totales++;
+        const items = Array.isArray(ent.detalle_items) ? ent.detalle_items : [];
+        for (const item of items) {
+          const key = item.producto_id || item.nombre;
+          if (!key) continue;
+          if (!cargaMap[key]) {
+            cargaMap[key] = { nombre: item.nombre || 'Producto', cantidad_total: 0, cantidad_pendiente: 0 };
+          }
+          const qty = Number(item.cantidad || 0);
+          cargaMap[key].cantidad_total += qty;
+          if (ent.estado !== 'entregado') {
+            cargaMap[key].cantidad_pendiente += qty;
+          }
+        }
+
+        if (ent.estado === 'entregado') {
+          resumenCaja.entregas_completadas++;
+          const fp = ent.forma_pago || 'efectivo';
+          const cobrado = Number(ent.monto_cobrado || 0);
+          if (fp === 'efectivo') resumenCaja.efectivo += cobrado;
+          else if (fp === 'transferencia') resumenCaja.transferencia += cobrado;
+          else if (fp === 'mercadopago') resumenCaja.mercadopago += cobrado;
+          else if (fp === 'cuenta_corriente') resumenCaja.cuenta_corriente += Number(ent.monto_total || 0);
+          resumenCaja.envases_entregados += Number(ent.envases_entregados || 0);
+          resumenCaja.envases_devueltos += Number(ent.envases_devueltos || 0);
+        }
+      }
+    }
+
     return res.json({
       fecha,
       geolocalizacion_habilitada: req.user.geolocalizacion_habilitada,
@@ -131,6 +175,8 @@ router.get('/mi-jornada', async (req, res) => {
       productos,
       clientes,
       config,
+      resumenCarga: Object.values(cargaMap),
+      resumenCaja,
     });
   } catch (err) {
     console.error('[GET /api/operario/mi-jornada Error]:', err);
@@ -206,6 +252,7 @@ router.post('/entregas/:id/registrar', async (req, res) => {
       lng_entrega,
       anotaciones,
       detalle_items,
+      firma_cliente_dataurl,
     } = req.body;
 
     const cliente = entrega.cliente;
@@ -216,10 +263,16 @@ router.post('/entregas/:id/registrar', async (req, res) => {
 
     const totalNum = monto_total !== undefined ? Number(monto_total) : Number(entrega.monto_total || 0);
     const cobradoNum = Number(monto_cobrado || 0);
+    const wasAlreadyDelivered = entrega.estado === 'entregado';
+    const numeroRecibo =
+      entrega.numero_recibo ||
+      (estado === 'entregado' ? `REC-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}` : null);
 
     const updated = await withAudit(
       { ...req, actionDesc: `Registro de entrega (${estado}) para ${cliente?.nombre_completo}` },
       async (transaction) => {
+        const itemsFinal = Array.isArray(detalle_items) ? detalle_items : entrega.detalle_items;
+
         await entrega.update(
           {
             estado,
@@ -233,11 +286,28 @@ router.post('/entregas/:id/registrar', async (req, res) => {
             lng_entrega: lng_entrega ? Number(lng_entrega) : null,
             distancia_destino_m: distanciaM,
             anotaciones: anotaciones || entrega.anotaciones,
-            detalle_items: Array.isArray(detalle_items) ? detalle_items : entrega.detalle_items,
+            detalle_items: itemsFinal,
+            numero_recibo: numeroRecibo,
+            firma_cliente_dataurl: firma_cliente_dataurl || entrega.firma_cliente_dataurl,
             entregado_at: estado === 'entregado' ? new Date() : null,
           },
           { transaction }
         );
+
+        if (estado === 'entregado' && !wasAlreadyDelivered) {
+          // Descontar stock de productos incluidos en la entrega
+          for (const item of Array.isArray(itemsFinal) ? itemsFinal : []) {
+            if (item.producto_id && Number(item.cantidad) > 0) {
+              const prod = await Producto.findByPk(item.producto_id, { transaction });
+              if (prod) {
+                await prod.update(
+                  { stock_disponible: Math.max(0, Number(prod.stock_disponible || 0) - Number(item.cantidad)) },
+                  { transaction }
+                );
+              }
+            }
+          }
+        }
 
         if (estado === 'entregado' && cliente) {
           let deltaSaldo = 0;

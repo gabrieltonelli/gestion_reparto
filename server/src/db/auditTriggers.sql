@@ -88,7 +88,8 @@ DECLARE
         'agenda_reparto',
         'entregas',
         'movimientos_cuenta_corriente',
-        'solicitudes_reclamos'
+        'solicitudes_reclamos',
+        'rendiciones_diarias'
     ];
 BEGIN
     FOREACH t IN ARRAY tablas LOOP

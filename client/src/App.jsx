@@ -21,6 +21,7 @@ import SolicitudesPage from './pages/gestion/SolicitudesPage';
 import UsuariosPage from './pages/gestion/UsuariosPage';
 import AuditoriaPage from './pages/gestion/AuditoriaPage';
 import ConfiguracionPage from './pages/gestion/ConfiguracionPage';
+import RendicionesPage from './pages/gestion/RendicionesPage';
 
 import OperarioLayout from './components/OperarioLayout';
 import OperarioHomePage from './pages/operario/OperarioHomePage';
@@ -72,6 +73,7 @@ export default function App() {
               <Route path="mapa-vivo" element={<LiveMapPage />} />
               <Route path="clientes" element={<ClientesPage />} />
               <Route path="cuenta-corriente" element={<CuentaCorrientePage />} />
+              <Route path="rendiciones" element={<RendicionesPage />} />
               <Route path="recorridos" element={<RecorridosPage />} />
               <Route path="agenda" element={<AgendaPage />} />
               <Route path="puntos-despacho" element={<PuntosDespachoPage />} />

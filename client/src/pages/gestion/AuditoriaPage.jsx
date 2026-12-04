@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Eye, X } from 'lucide-react';
+import { RefreshCw, Eye, X, Download } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import { downloadCsv } from '../../utils/exportCsv';
 
 export default function AuditoriaPage() {
   const [logs, setLogs] = useState([]);
@@ -47,6 +48,19 @@ export default function AuditoriaPage() {
           </select>
           <button type="button" className="ge-btn" onClick={load}>
             <RefreshCw size={15} />
+          </button>
+          <button
+            type="button"
+            className="ge-btn"
+            onClick={() =>
+              downloadCsv(
+                `auditoria-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['ID', 'Fecha', 'Tabla', 'Operacion', 'Usuario', 'Rol', 'IP', 'Descripcion'],
+                logs.map((l) => [l.id, l.created_at, l.tabla_afectada, l.operacion, l.usuario_email, l.usuario_rol, l.ip_origen, l.accion_descripcion])
+              )
+            }
+          >
+            <Download size={15} /> CSV
           </button>
         </div>
       </div>
