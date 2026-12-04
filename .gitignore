@@ -1,0 +1,22 @@
+# Dependencias (monorepo client/ y server/ independientes)
+**/node_modules/
+node_modules/
+
+# Variables de entorno locales (nunca subir secretos)
+**/.env
+.env
+.env.local
+
+# Builds y artefactos generados
+client/dist/
+client/build/
+client/playwright-report/
+client/test-results/
+server/dist/
+.netlify/
+
+# Logs y temporales
+*.log
+bridge.log
+.DS_Store
+Thumbs.db

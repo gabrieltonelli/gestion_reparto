@@ -1,0 +1,26 @@
+# Configuración de Despliegue en Netlify (Frontend React/Vite + Backend Express Serverless)
+[build]
+  command = "npm --prefix server install && npm --prefix client install --include=dev && npm --prefix client run build"
+  publish = "client/dist"
+  functions = "server/netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--include=dev"
+
+[functions]
+  node_bundler = "esbuild"
+  included_files = ["server/src/**"]
+
+# Redirigir todas las llamadas a /api/* hacia la Netlify Function del backend Express
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+# Fallback SPA para React Router (cualquier ruta del frontend devuelve index.html)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

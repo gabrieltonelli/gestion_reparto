@@ -1,0 +1,614 @@
+const express = require('express');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { Op } = require('sequelize');
+const { withAudit } = require('../config/sequelize');
+const {
+  ConfiguracionEmpresa,
+  Usuario,
+  PuntoDespacho,
+  Producto,
+  PlanPromocion,
+  Cliente,
+  Recorrido,
+  RecorridoOperario,
+  RecorridoCliente,
+  AgendaReparto,
+  Entrega,
+  Auditoria,
+} = require('../models');
+const { requireAuth, requireRole, serializeSafeUser } = require('../middlewares/auth');
+
+const router = express.Router();
+router.use(requireAuth, requireRole('sysadmin', 'administrador'));
+
+function computePlanStatus(plan) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!plan.activo) return 'inactivo';
+  if (plan.vigente_desde && plan.vigente_desde > today) return 'programado';
+  if (plan.vigente_hasta && plan.vigente_hasta < today) return 'vencido';
+  return 'vigente';
+}
+
+// =============================================================================
+// CONFIGURACIÓN DE EMPRESA Y TIPO DE SERVICIO
+// =============================================================================
+router.get('/configuracion', async (req, res) => {
+  const config = await ConfiguracionEmpresa.findOne();
+  return res.json({ configuracion: config });
+});
+
+router.put('/configuracion', async (req, res) => {
+  try {
+    const updated = await withAudit({ ...req, actionDesc: 'Actualización configuración de empresa y servicio' }, async (transaction) => {
+      let config = await ConfiguracionEmpresa.findOne({ transaction });
+      const payload = {
+        nombre_empresa: req.body.nombre_empresa,
+        tipo_servicio: req.body.tipo_servicio,
+        moneda: req.body.moneda,
+        simbolo_moneda: req.body.simbolo_moneda,
+        radio_geocerca_metros: Number(req.body.radio_geocerca_metros || 250),
+        intervalo_gps_segundos: Number(req.body.intervalo_gps_segundos || 15),
+        email_informes: req.body.email_informes,
+        logo_url: req.body.logo_url,
+        config_extra: req.body.config_extra || {},
+      };
+      if (!config) {
+        config = await ConfiguracionEmpresa.create(payload, { transaction });
+      } else {
+        await config.update(payload, { transaction });
+      }
+      return config;
+    });
+    return res.json({ configuracion: updated });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// USUARIOS, ROLES Y HABILITACIÓN DE GEOLOCALIZACIÓN
+// =============================================================================
+router.get('/usuarios', async (req, res) => {
+  const users = await Usuario.findAll({ order: [['created_at', 'DESC']] });
+  return res.json({ usuarios: users.map(serializeSafeUser) });
+});
+
+router.post('/usuarios', async (req, res) => {
+  try {
+    const { email, nombre_completo, telefono, password, rol, vehiculo_info, geolocalizacion_habilitada } = req.body;
+    if (!email || !nombre_completo || !rol) {
+      return res.status(400).json({ error: 'Email, nombre completo y rol son obligatorios.' });
+    }
+    if (rol === 'sysadmin' && req.user.rol !== 'sysadmin') {
+      return res.status(403).json({ error: 'Solo un SysAdmin puede crear otros SysAdmins.' });
+    }
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const exists = await Usuario.findOne({ where: { email: normalizedEmail } });
+    if (exists) {
+      return res.status(409).json({ error: 'Ya existe un usuario con ese email.' });
+    }
+
+    const hash = password ? await bcrypt.hash(String(password), 10) : null;
+    const created = await withAudit({ ...req, actionDesc: `Alta de usuario ${normalizedEmail} (${rol})` }, async (transaction) => {
+      return Usuario.create(
+        {
+          email: normalizedEmail,
+          nombre_completo: String(nombre_completo).trim(),
+          telefono: telefono || null,
+          password_hash: hash,
+          rol,
+          vehiculo_info: vehiculo_info || null,
+          habilitado: true,
+          geolocalizacion_habilitada: geolocalizacion_habilitada !== undefined ? Boolean(geolocalizacion_habilitada) : rol === 'operario',
+        },
+        { transaction }
+      );
+    });
+    return res.status(201).json({ usuario: serializeSafeUser(created) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/usuarios/:id', async (req, res) => {
+  try {
+    const target = await Usuario.findByPk(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Usuario no encontrado.' });
+
+    if ((target.rol === 'sysadmin' || req.body.rol === 'sysadmin') && req.user.rol !== 'sysadmin') {
+      return res.status(403).json({ error: 'Solo un SysAdmin puede modificar usuarios SysAdmin.' });
+    }
+
+    const updated = await withAudit({ ...req, actionDesc: `Actualización de usuario ${target.email}` }, async (transaction) => {
+      const fields = {};
+      if (req.body.nombre_completo !== undefined) fields.nombre_completo = req.body.nombre_completo;
+      if (req.body.telefono !== undefined) fields.telefono = req.body.telefono;
+      if (req.body.rol !== undefined) fields.rol = req.body.rol;
+      if (req.body.habilitado !== undefined) fields.habilitado = Boolean(req.body.habilitado);
+      if (req.body.geolocalizacion_habilitada !== undefined) {
+        fields.geolocalizacion_habilitada = Boolean(req.body.geolocalizacion_habilitada);
+      }
+      if (req.body.vehiculo_info !== undefined) fields.vehiculo_info = req.body.vehiculo_info;
+      if (req.body.password) {
+        fields.password_hash = await bcrypt.hash(String(req.body.password), 10);
+      }
+      await target.update(fields, { transaction });
+      return target;
+    });
+
+    return res.json({ usuario: serializeSafeUser(updated) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/usuarios/:id/geolocalizacion', async (req, res) => {
+  try {
+    const target = await Usuario.findByPk(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Usuario no encontrado.' });
+    const enabled = Boolean(req.body.geolocalizacion_habilitada);
+
+    await withAudit(
+      { ...req, actionDesc: `${enabled ? 'Habilitar' : 'Deshabilitar'} GPS para ${target.email}` },
+      async (transaction) => {
+        await target.update({ geolocalizacion_habilitada: enabled }, { transaction });
+      }
+    );
+
+    return res.json({ usuario: serializeSafeUser(target) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// PUNTOS DE DESPACHO
+// =============================================================================
+router.get('/puntos-despacho', async (req, res) => {
+  const puntos = await PuntoDespacho.findAll({ order: [['es_principal', 'DESC'], ['nombre', 'ASC']] });
+  return res.json({ puntos });
+});
+
+router.post('/puntos-despacho', async (req, res) => {
+  try {
+    const created = await withAudit({ ...req, actionDesc: `Alta punto de despacho: ${req.body.nombre}` }, async (transaction) => {
+      return PuntoDespacho.create(req.body, { transaction });
+    });
+    return res.status(201).json({ punto: created });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/puntos-despacho/:id', async (req, res) => {
+  try {
+    const punto = await PuntoDespacho.findByPk(req.params.id);
+    if (!punto) return res.status(404).json({ error: 'Punto de despacho no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Actualización punto de despacho: ${punto.nombre}` }, async (transaction) => {
+      await punto.update(req.body, { transaction });
+    });
+    return res.json({ punto });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/puntos-despacho/:id', async (req, res) => {
+  try {
+    const punto = await PuntoDespacho.findByPk(req.params.id);
+    if (!punto) return res.status(404).json({ error: 'Punto de despacho no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Eliminación punto de despacho: ${punto.nombre}` }, async (transaction) => {
+      await punto.destroy({ transaction });
+    });
+    return res.json({ message: 'Punto de despacho eliminado.' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// PRODUCTOS
+// =============================================================================
+router.get('/productos', async (req, res) => {
+  const productos = await Producto.findAll({ order: [['nombre', 'ASC']] });
+  return res.json({ productos });
+});
+
+router.post('/productos', async (req, res) => {
+  try {
+    const created = await withAudit({ ...req, actionDesc: `Alta producto: ${req.body.nombre}` }, async (transaction) => {
+      return Producto.create(req.body, { transaction });
+    });
+    return res.status(201).json({ producto: created });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/productos/:id', async (req, res) => {
+  try {
+    const prod = await Producto.findByPk(req.params.id);
+    if (!prod) return res.status(404).json({ error: 'Producto no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Actualización producto: ${prod.nombre}` }, async (transaction) => {
+      await prod.update(req.body, { transaction });
+    });
+    return res.json({ producto: prod });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/productos/:id', async (req, res) => {
+  try {
+    const prod = await Producto.findByPk(req.params.id);
+    if (!prod) return res.status(404).json({ error: 'Producto no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Eliminación producto: ${prod.nombre}` }, async (transaction) => {
+      await prod.destroy({ transaction });
+    });
+    return res.json({ message: 'Producto eliminado.' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// PLANES Y PROMOCIONES CON VIGENCIAS
+// =============================================================================
+router.get('/planes', async (req, res) => {
+  const planes = await PlanPromocion.findAll({
+    include: [{ model: Producto, as: 'producto', attributes: ['id', 'nombre', 'sku'] }],
+    order: [['vigente_desde', 'DESC']],
+  });
+  return res.json({
+    planes: planes.map((p) => ({
+      ...p.toJSON(),
+      estado_vigencia: computePlanStatus(p),
+    })),
+  });
+});
+
+router.post('/planes', async (req, res) => {
+  try {
+    const created = await withAudit({ ...req, actionDesc: `Alta plan/promoción: ${req.body.nombre}` }, async (transaction) => {
+      return PlanPromocion.create(req.body, { transaction });
+    });
+    return res.status(201).json({ plan: { ...created.toJSON(), estado_vigencia: computePlanStatus(created) } });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/planes/:id', async (req, res) => {
+  try {
+    const plan = await PlanPromocion.findByPk(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan/Promoción no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Actualización plan/promoción: ${plan.nombre}` }, async (transaction) => {
+      await plan.update(req.body, { transaction });
+    });
+    return res.json({ plan: { ...plan.toJSON(), estado_vigencia: computePlanStatus(plan) } });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/planes/:id', async (req, res) => {
+  try {
+    const plan = await PlanPromocion.findByPk(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Eliminación plan: ${plan.nombre}` }, async (transaction) => {
+      await plan.destroy({ transaction });
+    });
+    return res.json({ message: 'Plan eliminado.' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// CLIENTES Y GENERACIÓN DE QR ÚNICO
+// =============================================================================
+router.get('/clientes', async (req, res) => {
+  const { q } = req.query;
+  const where = {};
+  if (q) {
+    where[Op.or] = [
+      { nombre_completo: { [Op.iLike]: `%${q}%` } },
+      { codigo_cliente: { [Op.iLike]: `%${q}%` } },
+      { direccion: { [Op.iLike]: `%${q}%` } },
+    ];
+  }
+  const clientes = await Cliente.findAll({
+    where,
+    include: [
+      { model: PlanPromocion, as: 'plan', attributes: ['id', 'nombre', 'tipo'] },
+      { model: PuntoDespacho, as: 'puntoDespacho', attributes: ['id', 'nombre'] },
+    ],
+    order: [['codigo_cliente', 'ASC']],
+  });
+  return res.json({ clientes });
+});
+
+router.post('/clientes', async (req, res) => {
+  try {
+    const count = await Cliente.count();
+    const codigo = req.body.codigo_cliente || `CLI-${String(count + 1).padStart(3, '0')}`;
+    const qrToken = `qr-${crypto.randomUUID().slice(0, 12)}`;
+    const created = await withAudit({ ...req, actionDesc: `Alta cliente ${req.body.nombre_completo}` }, async (transaction) => {
+      return Cliente.create(
+        {
+          ...req.body,
+          codigo_cliente: codigo,
+          qr_token: qrToken,
+          lat: Number(req.body.lat || -34.6037),
+          lng: Number(req.body.lng || -58.3816),
+        },
+        { transaction }
+      );
+    });
+    return res.status(201).json({ cliente: created });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/clientes/:id', async (req, res) => {
+  try {
+    const cliente = await Cliente.findByPk(req.params.id);
+    if (!cliente) return res.status(404).json({ error: 'Cliente no encontrado.' });
+    await withAudit({ ...req, actionDesc: `Actualización cliente ${cliente.nombre_completo}` }, async (transaction) => {
+      const payload = { ...req.body };
+      delete payload.qr_token;
+      await cliente.update(payload, { transaction });
+    });
+    return res.json({ cliente });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/clientes/:id/regenerar-qr', async (req, res) => {
+  try {
+    const cliente = await Cliente.findByPk(req.params.id);
+    if (!cliente) return res.status(404).json({ error: 'Cliente no encontrado.' });
+    const newToken = `qr-${crypto.randomUUID().slice(0, 12)}`;
+    await withAudit({ ...req, actionDesc: `Regeneración QR para cliente ${cliente.codigo_cliente}` }, async (transaction) => {
+      await cliente.update({ qr_token: newToken }, { transaction });
+    });
+    return res.json({ cliente });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// RECORRIDOS (M:N CON OPERARIOS Y PARADAS ORDENADAS)
+// =============================================================================
+router.get('/recorridos', async (req, res) => {
+  const recorridos = await Recorrido.findAll({
+    include: [
+      { model: PuntoDespacho, as: 'puntoDespacho', attributes: ['id', 'nombre', 'lat', 'lng'] },
+      {
+        model: Usuario,
+        as: 'operarios',
+        attributes: ['id', 'nombre_completo', 'email', 'vehiculo_info', 'conectado'],
+        through: { attributes: ['es_titular'] },
+      },
+      {
+        model: RecorridoCliente,
+        as: 'paradas',
+        include: [{ model: Cliente, as: 'cliente', attributes: ['id', 'codigo_cliente', 'nombre_completo', 'direccion', 'lat', 'lng'] }],
+      },
+    ],
+    order: [
+      ['nombre', 'ASC'],
+      [{ model: RecorridoCliente, as: 'paradas' }, 'orden', 'ASC'],
+    ],
+  });
+  return res.json({ recorridos });
+});
+
+router.post('/recorridos', async (req, res) => {
+  try {
+    const { operarios = [], clienteIds = [], ...recData } = req.body;
+    const created = await withAudit({ ...req, actionDesc: `Creación de recorrido ${recData.nombre}` }, async (transaction) => {
+      const rec = await Recorrido.create(recData, { transaction });
+      if (operarios.length > 0) {
+        await RecorridoOperario.bulkCreate(
+          operarios.map((op) => ({
+            recorrido_id: rec.id,
+            operario_id: typeof op === 'string' ? op : op.operario_id,
+            es_titular: typeof op === 'object' ? Boolean(op.es_titular) : false,
+          })),
+          { transaction }
+        );
+      }
+      if (clienteIds.length > 0) {
+        await RecorridoCliente.bulkCreate(
+          clienteIds.map((cid, idx) => ({
+            recorrido_id: rec.id,
+            cliente_id: cid,
+            orden: idx + 1,
+          })),
+          { transaction }
+        );
+      }
+      return rec;
+    });
+    return res.status(201).json({ recorrido: created });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/recorridos/:id', async (req, res) => {
+  try {
+    const rec = await Recorrido.findByPk(req.params.id);
+    if (!rec) return res.status(404).json({ error: 'Recorrido no encontrado.' });
+    const { operarios, clienteIds, ...recData } = req.body;
+
+    await withAudit({ ...req, actionDesc: `Actualización recorrido ${rec.nombre}` }, async (transaction) => {
+      await rec.update(recData, { transaction });
+
+      if (Array.isArray(operarios)) {
+        await RecorridoOperario.destroy({ where: { recorrido_id: rec.id }, transaction });
+        if (operarios.length > 0) {
+          await RecorridoOperario.bulkCreate(
+            operarios.map((op) => ({
+              recorrido_id: rec.id,
+              operario_id: typeof op === 'string' ? op : op.operario_id,
+              es_titular: typeof op === 'object' ? Boolean(op.es_titular) : false,
+            })),
+            { transaction }
+          );
+        }
+      }
+
+      if (Array.isArray(clienteIds)) {
+        await RecorridoCliente.destroy({ where: { recorrido_id: rec.id }, transaction });
+        if (clienteIds.length > 0) {
+          await RecorridoCliente.bulkCreate(
+            clienteIds.map((cid, idx) => ({
+              recorrido_id: rec.id,
+              cliente_id: cid,
+              orden: idx + 1,
+            })),
+            { transaction }
+          );
+        }
+      }
+    });
+
+    return res.json({ message: 'Recorrido actualizado correctamente.' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// AGENDA DE REPARTO
+// =============================================================================
+router.get('/agenda', async (req, res) => {
+  const where = {};
+  if (req.query.fecha) {
+    where.fecha = req.query.fecha;
+  }
+  const agendas = await AgendaReparto.findAll({
+    where,
+    include: [
+      { model: Recorrido, as: 'recorrido', attributes: ['id', 'nombre', 'zona', 'color_hex'] },
+      { model: Usuario, as: 'operario', attributes: ['id', 'nombre_completo', 'email', 'vehiculo_info'] },
+      { model: PuntoDespacho, as: 'puntoDespacho', attributes: ['id', 'nombre'] },
+      {
+        model: Entrega,
+        as: 'entregas',
+        include: [{ model: Cliente, as: 'cliente', attributes: ['id', 'codigo_cliente', 'nombre_completo', 'direccion', 'lat', 'lng'] }],
+      },
+    ],
+    order: [
+      ['fecha', 'DESC'],
+      [{ model: Entrega, as: 'entregas' }, 'orden', 'ASC'],
+    ],
+  });
+  return res.json({ agendas });
+});
+
+router.post('/agenda/generar', async (req, res) => {
+  try {
+    const { fecha, recorrido_id, operario_id, hora_inicio, hora_fin, observaciones } = req.body;
+    if (!fecha || !recorrido_id) {
+      return res.status(400).json({ error: 'Debe indicar fecha y recorrido.' });
+    }
+
+    const recorrido = await Recorrido.findByPk(recorrido_id, {
+      include: [
+        { model: RecorridoCliente, as: 'paradas', include: [{ model: Cliente, as: 'cliente', include: [{ model: PlanPromocion, as: 'plan', include: [{ model: Producto, as: 'producto' }] }] }] },
+        { model: RecorridoOperario, as: 'operarios' },
+      ],
+    });
+    if (!recorrido) return res.status(404).json({ error: 'Recorrido no encontrado.' });
+
+    const createdAgenda = await withAudit(
+      { ...req, actionDesc: `Generación de agenda ${fecha} para recorrido ${recorrido.nombre}` },
+      async (transaction) => {
+        const agenda = await AgendaReparto.create(
+          {
+            fecha,
+            recorrido_id: recorrido.id,
+            operario_id: operario_id || null,
+            punto_despacho_id: recorrido.punto_despacho_id || null,
+            estado: 'programada',
+            hora_inicio: hora_inicio || '08:00',
+            hora_fin: hora_fin || '13:30',
+            observaciones: observaciones || null,
+          },
+          { transaction }
+        );
+
+        const paradasOrdenadas = [...(recorrido.paradas || [])].sort((a, b) => a.orden - b.orden);
+        for (const p of paradasOrdenadas) {
+          const prod = p.cliente?.plan?.producto;
+          const precio = prod ? Number(prod.precio_unitario || 4500) : 4500;
+          await Entrega.create(
+            {
+              agenda_id: agenda.id,
+              cliente_id: p.cliente_id,
+              operario_id: operario_id || null,
+              orden: p.orden,
+              estado: 'pendiente',
+              detalle_items: prod ? [{ producto_id: prod.id, nombre: prod.nombre, cantidad: 1, precio_unitario: precio }] : [],
+              monto_total: precio,
+              monto_cobrado: 0,
+              anotaciones: p.notas_parada || null,
+            },
+            { transaction }
+          );
+        }
+        return agenda;
+      }
+    );
+
+    return res.status(201).json({ agenda: createdAgenda });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/agenda/:id', async (req, res) => {
+  try {
+    const agenda = await AgendaReparto.findByPk(req.params.id);
+    if (!agenda) return res.status(404).json({ error: 'Agenda no encontrada.' });
+
+    await withAudit({ ...req, actionDesc: `Actualización agenda ${agenda.fecha}` }, async (transaction) => {
+      await agenda.update(req.body, { transaction });
+      if (req.body.operario_id) {
+        await Entrega.update(
+          { operario_id: req.body.operario_id },
+          { where: { agenda_id: agenda.id, estado: 'pendiente' }, transaction }
+        );
+      }
+    });
+    return res.json({ agenda });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// AUDITORÍA DEL SISTEMA (TRIGGERS POSTGRESQL)
+// =============================================================================
+router.get('/auditoria', async (req, res) => {
+  const { tabla, operacion, limit = 100 } = req.query;
+  const where = {};
+  if (tabla) where.tabla_afectada = tabla;
+  if (operacion) where.operacion = operacion;
+
+  const logs = await Auditoria.findAll({
+    where,
+    order: [['id', 'DESC']],
+    limit: Math.min(Number(limit) || 100, 300),
+  });
+  return res.json({ logs });
+});
+
+module.exports = router;

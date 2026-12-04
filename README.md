@@ -1,0 +1,118 @@
+# 💧 Gestión de Entregas (GE)
+
+**Entregas** — *Administración de rutas, recorridos y despacho de servicios a domicilio.*
+
+Aplicación web progresiva (**PWA**) desarrollada en arquitectura **Monorepo Desacoplado (`client/` + `server/`, sin `package.json` ni `node_modules` en la raíz)**, pensada para empresas de reparto (por defecto configurada para **Reparto de Agua y Bidones**, adaptable a entrega de mercadería, gas envasado o servicios personalizados).
+
+---
+
+## 🏗️ Arquitectura y Seguridad
+
+1. **Monorepo Independiente (`client/` + `server/`)**:
+   - **Sin dependencias en la raíz**: `client/` y `server/` administran cada uno su propio `package.json`, `node_modules` y `.env`.
+   - **Backend (`server/`)**: Node.js + Express + **ORM Sequelize** (`DB_DIALECT` configurable: PostgreSQL/Supabase por defecto, compatible con MySQL/MariaDB/SQLite/MSSQL) + Web Push (**VAPID**) + **SMTP** dual (`nodemailer`, patrón `GestionReclamosWeb`) + adaptador `serverless-http` para **Netlify Functions**.
+   - **Frontend (`client/`)**: React 18 + Vite + React Router + Leaflet/OpenStreetMap + Recharts + QRCode + **Service Worker (`public/sw.js`)** + **Modo Claro / Oscuro** + diseño responsivo desktop y mobile.
+
+2. **Seguridad sin Credenciales ni Roles en el DOM**:
+   - No se almacenan tokens, contraseñas ni roles en `localStorage`, `sessionStorage` ni atributos del DOM (únicamente `ge_theme` para preferencia visual claro/oscuro).
+   - Autenticación por **Cookie `HttpOnly` firmada criptográficamente** con `JWT`. En cada petición HTTP el backend consulta el usuario y su rol real directamente en la base de datos.
+   - **Bypass de pruebas seguro**: activable únicamente en desarrollo cuando `NODE_ENV !== 'production'` y `AUTH_BYPASS_ENABLED=true`. En producción el servidor lo bloquea por completo.
+
+3. **Auditoría Automática por Triggers en PostgreSQL (`public.auditoria`)**:
+   - La función PL/pgSQL `public.fn_registrar_auditoria()` y sus triggers sobre las tablas clave registran de forma inmutable cada `INSERT`, `UPDATE` y `DELETE` (excluyendo `password_hash`), capturando usuario, rol, IP y descripción inyectados por `withAudit()`.
+
+---
+
+## 📱 Aplicaciones y Roles
+
+| Módulo / App | Acceso | Funcionalidades Principales |
+| :--- | :--- | :--- |
+| **App de Gestión** | `sysadmin`, `administrador` (`/gestion`) | Dashboard ejecutivo con gráficos y envío de informe por email; Mapa en vivo de operarios; Gestión de Clientes y QR único; Cuenta Corriente y pagos; Recorridos M:N con operarios y paradas; Agenda de reparto; Puntos de despacho; Productos y Planes/Promociones con vigencias; Bandeja de solicitudes/reclamos/cambios de domicilio; Usuarios y control de habilitación de GPS por operario; Visor de Auditoría; Configuración y Feedback. |
+| **App de Operario** | `operario` (`/operario`) | PWA mobile-first: envío automático de geolocalización en tiempo real (controlado desde Gestión), proximidad en metros a cada parada, apertura directa en Google Maps, registro de entrega/cobro/envases con anotaciones, cobros rápidos y alta de reclamos. |
+| **App del Cliente (QR)** | Público vía QR único (`/cliente/:qrToken`) | Portal mobile accesible mediante el QR único entregado al cliente: permite enviar **Pedidos Personalizados**, **Reclamos/Consultas** y **Solicitudes de Cambio de Domicilio** sin exponer saldos ni información financiera sensible. |
+
+---
+
+## 🔑 Usuarios Iniciales de Prueba (Datos Semilla)
+
+| Rol | Email | Contraseña |
+| :--- | :--- | :--- |
+| **SysAdmin** | `sysadmin@entregas.local` | `SysAdmin2026!` |
+| **Administrador** | `admin@entregas.local` | `Admin2026!` |
+| **Operario 1** | `operario1@entregas.local` | `Operario2026!` |
+| **Operario 2** | `operario2@entregas.local` | `Operario2026!` |
+
+> **QR de prueba de cliente**: `/cliente/qr-cli-002-laura-gomez`
+
+---
+
+## ⚙️ Variables de Entorno
+
+- **Backend**: copiar [server/.env.template](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/server/.env.template) a `server/.env`.
+- **Frontend**: copiar [client/.env.template](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/client/.env.template) a `client/.env`.
+
+Variables destacadas en `server/.env`:
+- `DB_DIALECT` (`postgres` por defecto) y `DATABASE_URL`
+- `DATABASE_SSL` (`false` en Docker local, `true` en Supabase)
+- `EMAILS_SYSADMINS` (lista de correos con rol `sysadmin` automático)
+- `AUTH_BYPASS_ENABLED` (`true` solo en desarrollo local; `false` en producción)
+- `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (generar con `npx web-push generate-vapid-keys`)
+- `SMTP_*`, `ALERTA_SMTP_*`, `EMAIL_TEST_MODE`, `EMAIL_TEST_RECIPIENT`
+
+---
+
+## 🚀 Ejecución Local
+
+### Opción A: Base de datos con Docker + `client` y `server` por separado (Recomendado)
+
+1. Levantar PostgreSQL local con Docker (puerto `5433` para evitar conflictos):
+```bash
+docker compose up -d db
+```
+2. **Terminal 1 — Backend (`/server`)**:
+```bash
+cd server
+npm install
+npm run migrate   # Crea tablas vía Sequelize, aplica triggers de auditoría y carga datos semilla
+npm run dev       # Inicia API Express en http://localhost:4000
+```
+3. **Terminal 2 — Frontend (`/client`)**:
+```bash
+cd client
+npm install
+npm run dev       # Inicia PWA React + Vite en http://localhost:5173
+```
+
+### Opción B: Todo el stack en Docker Compose
+```bash
+docker compose up --build
+```
+
+---
+
+## ☁️ Conexión a Supabase y Despliegue en Netlify
+
+1. **Base de datos Supabase**:
+   - Actualizar `DATABASE_URL` en `server/.env` (o en las Environment Variables de Netlify) con la cadena del **Session Pooler IPv4** de Supabase y establecer `DATABASE_SSL=true`.
+   - Ejecutar `cd server && npm run migrate` para crear tablas, triggers y seed en Supabase.
+2. **Netlify**:
+   - El archivo [netlify.toml](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/netlify.toml) instala dependencias por separado en `server/` y `client/`, compila `client/dist` y despliega el backend Express mediante [server/netlify/functions/api.js](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/server/netlify/functions/api.js) bajo `/api/*`.
+   - En Netlify configurar `NODE_ENV=production` y `AUTH_BYPASS_ENABLED=false`.
+
+---
+
+## 🧪 Tests Funcionales con Playwright
+
+Desde la carpeta `client/`:
+```bash
+cd client
+npx playwright install chromium   # Solo la primera vez
+npm run test:e2e                  # Ejecuta la suite E2E y genera capturas en docs/screenshots/
+```
+
+---
+
+## 📖 Manuales de Usuario
+
+- [Manual de Usuario — Administradores y SysAdmins](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/docs/manual_usuario_administradores.md)
+- [Manual de Usuario — Operarios de Reparto y App del Cliente (QR)](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/docs/manual_usuario_operarios.md)

@@ -1,0 +1,115 @@
+# Manual de Usuario — Administradores y SysAdmins
+
+Bienvenido a **Gestión de Entregas (GE)**, la plataforma diseñada para administrar de forma simple y ordenada las rutas de reparto, clientes, cuentas corrientes, solicitudes y ubicación en vivo de tu equipo de trabajo.
+
+---
+
+## 1. Ingreso al Sistema y Cambio de Tema (Claro / Oscuro)
+
+Al ingresar a la aplicación verás la pantalla de inicio de sesión. Podés entrar con tu **correo electrónico y contraseña**, o con tu cuenta de **Google** si tu empresa la tiene vinculada.
+
+> **Tip visual:** En la esquina superior derecha siempre tenés el botón de **Luna / Sol** para alternar entre **Modo Claro** y **Modo Oscuro**, y el botón **Sugerencias (Feedback)** para enviar ideas o reportar cualquier inconveniente.
+
+![Pantalla de inicio de sesión](screenshots/login.png)
+
+---
+
+## 2. Dashboard Ejecutivo (Vista Principal)
+
+Al ingresar como Administrador o SysAdmin, lo primero que ves es el **Tablero Principal**, donde podés consultar de un vistazo:
+- Cantidad de **entregas completadas vs. programadas** del día.
+- **Recaudación del día** y saldo pendiente en **Cuenta Corriente**.
+- Cantidad de **operarios activos en la calle**.
+- **Envases en comodato** en poder de los clientes.
+- Gráficos de los últimos 7 días y distribución por forma de pago.
+- Botón **"Enviar Informe por Email"** para mandar el resumen diario a gerencia.
+
+### Modo Claro
+![Dashboard Ejecutivo en Modo Claro](screenshots/dashboard-light.png)
+
+### Modo Oscuro
+![Dashboard Ejecutivo en Modo Oscuro](screenshots/dashboard-dark.png)
+
+---
+
+## 3. Gestión de Clientes y Credencial QR Única
+
+En la sección **Clientes y QR**:
+1. Podés dar de alta nuevos clientes, indicar su dirección, piso/depto, referencias de llegada y marcar su ubicación exacta haciendo clic en el mapa.
+2. Podés asignarle un **Plan o Abono** y su **Punto de Despacho** habitual.
+3. Tocando el botón **QR** de cada cliente se genera su **Código QR único**. Podés descargarlo como imagen o imprimirlo para entregárselo al cliente (por ejemplo pegado en su dispenser o puerta).
+
+![Listado de clientes y modal de QR único](screenshots/clientes-qr.png)
+
+---
+
+## 4. Recorridos y Asignación de Operarios (Muchos a Muchos)
+
+En **Recorridos (M:N)** podés armar las rutas de trabajo (por ejemplo *Ruta Centro* o *Ruta Palermo*):
+- Elegís qué **operarios** pueden cubrir cada recorrido (podés asignar varios operarios a un mismo recorrido y un mismo operario puede participar en varios recorridos).
+- Seleccionás y ordenás las **paradas de clientes** que integran la ruta.
+
+![Gestión de recorridos y asignación múltiple de operarios](screenshots/recorridos.png)
+
+---
+
+## 5. Agenda de Reparto
+
+En **Agenda Reparto** programás las salidas por fecha:
+1. Tocás **"Programar Salida"**, elegís la fecha, el recorrido y el operario responsable.
+2. El sistema genera automáticamente todas las entregas del día en orden.
+3. A medida que el repartidor avanza en la calle, ves en tiempo real qué entregas están pendientes o completadas, cuánto se cobró y sus anotaciones.
+
+![Agenda diaria de reparto](screenshots/agenda.png)
+
+---
+
+## 6. Cuenta Corriente de Clientes
+
+En **Cuenta Corriente** podés revisar el saldo actualizado de cada cliente y su historial completo de cargos y pagos:
+- Tocá **"Registrar Pago / Ajuste"** para cargar un cobro (Efectivo, Transferencia, Mercado Pago, etc.), número de comprobante y observaciones.
+- Tocá **"Enviar Resumen"** para enviarle al cliente su estado de cuenta por correo electrónico.
+
+![Cuenta corriente y movimientos de clientes](screenshots/cuenta-corriente.png)
+
+---
+
+## 7. Visor de Geolocalización en Tiempo Real y Control de GPS
+
+En **Mapa en Vivo** ves sobre el mapa:
+- Los **Puntos de Despacho** (depósitos/plantas).
+- Las **paradas del día** diferenciadas por color (verde = entregado, naranja = pendiente).
+- La **posición en vivo de cada operario**, su vehículo y la hora de su último reporte.
+
+Desde el panel lateral (y también desde **Usuarios y GPS**), el administrador puede **habilitar o bloquear el envío de geolocalización** de cada operario de manera individual.
+
+![Visor en tiempo real de operarios y entregas](screenshots/mapa-en-vivo.png)
+
+---
+
+## 8. Gestión de Usuarios y Permisos
+
+En **Usuarios y GPS** podés:
+- Aprobar cuentas nuevas que solicitaron acceso.
+- Asignar roles (**SysAdmin**, **Administrador**, **Operario**).
+- Habilitar o deshabilitar el acceso de un usuario.
+- Activar o desactivar el permiso de envío GPS por repartidor.
+
+![Gestión de usuarios y control de geolocalización](screenshots/usuarios.png)
+
+---
+
+## 9. Solicitudes de Clientes (QR) y Reclamos
+
+En **Solicitudes / QR** recibís todos los pedidos especiales, reclamos y solicitudes de cambio de domicilio enviados tanto por los clientes desde su QR como por los operarios desde la calle.
+- Cuando un cliente pide un **Cambio de Domicilio**, contás con el botón **"Aprobar y Actualizar Domicilio"** que actualiza automáticamente la dirección en la ficha del cliente.
+
+![Bandeja de solicitudes, pedidos QR y reclamos](screenshots/solicitudes.png)
+
+---
+
+## 10. Auditoría del Sistema
+
+En **Auditoría** podés consultar quién realizó cada alta, modificación o eliminación en el sistema, desde qué rol y en qué fecha y hora, comparando los datos anteriores y los nuevos.
+
+![Visor de auditoría del sistema](screenshots/auditoria.png)

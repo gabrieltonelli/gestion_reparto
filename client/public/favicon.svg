@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="geGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#geGrad)" />
+  <path d="M64 20C44 46 34 62 34 78c0 16.6 13.4 30 30 30s30-13.4 30-30c0-16-10-32-30-58z" fill="#ffffff" fill-opacity="0.18" />
+  <text x="64" y="82" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="46" fill="#ffffff" letter-spacing="-1">GE</text>
+</svg>

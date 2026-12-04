@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: ge_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gestion_entregas}
+      POSTGRES_USER: ${POSTGRES_USER:-ge_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ge_dev_pass_2026}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - ge_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ge_admin} -d ${POSTGRES_DB:-gestion_entregas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: ge_server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./server/.env
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ge_admin}:${POSTGRES_PASSWORD:-ge_dev_pass_2026}@db:5432/${POSTGRES_DB:-gestion_entregas}
+      DATABASE_SSL: "false"
+    ports:
+      - "${SERVER_PORT:-4000}:4000"
+    command: sh -c "node src/db/migrate.js && npm run dev"
+    volumes:
+      - ./server/src:/app/src
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: ge_client
+    restart: unless-stopped
+    depends_on:
+      - server
+    env_file:
+      - ./client/.env
+    environment:
+      VITE_DEV_SERVER_PROXY_TARGET: http://server:4000
+    ports:
+      - "${CLIENT_PORT:-5173}:5173"
+    volumes:
+      - ./client/src:/app/src
+      - ./client/public:/app/public
+      - ./client/index.html:/app/index.html
+
+volumes:
+  ge_pgdata:
