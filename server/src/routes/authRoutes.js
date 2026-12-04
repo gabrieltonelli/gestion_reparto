@@ -275,6 +275,7 @@ router.get('/google', async (req, res) => {
       });
     }
 
+
     const clientUrl = (
       process.env.CLIENT_URL ||
       process.env.PUBLIC_SITE_URL ||
