@@ -7,6 +7,8 @@
 [build.environment]
   NODE_VERSION = "22"
   NPM_FLAGS = "--include=dev"
+  # Evita falsos positivos de Secrets Scanning en plantillas y documentación (mantiene escaneo en código y dist)
+  SECRETS_SCAN_OMIT_PATHS = "server/.env.template,client/.env.template,docs/**,README.md"
 
 [functions]
   node_bundler = "esbuild"
