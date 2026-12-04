@@ -61,6 +61,8 @@ Alta de operarios repartidores, agenda de trabajo, tareas o recorridos asignados
 - implementar sistema de auditoria aplicando triggers a las tablas clave que escriban en la tabla auditoria los eventos mas importantes
 - minimizar el hardcodeo incorporando env vars cada vez que lo consideres oportuno
 - usar monorepo client/server
+
+
 - documentar el proyecto en README.md y mantenerlo actualizado a medida que se avance en el código y funciones
 - mantener un documento manual_usuario_operarios.md y manual_usuario_administradores.md con un lenguaje no tecnico
 - implementar playright para test funcionales y capturas de pantallas para la ducumentación
