@@ -275,7 +275,12 @@ router.get('/google', async (req, res) => {
       });
     }
 
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+    const clientUrl = (
+      process.env.CLIENT_URL ||
+      process.env.PUBLIC_SITE_URL ||
+      process.env.URL ||
+      'http://localhost:5173'
+    ).replace(/\/+$/, '');
     const { data, error } = await supabasePublic.auth.signInWithOAuth({
       provider: 'google',
       options: {

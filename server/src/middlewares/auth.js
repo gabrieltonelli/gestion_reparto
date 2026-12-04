@@ -20,7 +20,7 @@ function getCookieOptions() {
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'strict' : 'lax',
+    sameSite: 'lax',
     maxAge: MAX_AGE_MS,
     path: '/',
   };

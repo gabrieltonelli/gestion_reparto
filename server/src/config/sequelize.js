@@ -4,7 +4,8 @@ const { Sequelize } = require('sequelize');
 
 const dialect = (process.env.DB_DIALECT || 'postgres').toLowerCase();
 const databaseUrl = process.env.DATABASE_URL;
-const useSsl = process.env.DATABASE_SSL === 'true';
+const isSupabaseUrl = /supabase\.(co|com)/i.test(databaseUrl || '');
+const useSsl = process.env.DATABASE_SSL === 'true' || isSupabaseUrl;
 
 const sequelizeOptions = {
   dialect,

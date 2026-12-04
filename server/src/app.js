@@ -22,12 +22,21 @@ const { requireAuth, requireRole } = require('./middlewares/auth');
 const app = express();
 app.set('trust proxy', 1);
 
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  process.env.PUBLIC_SITE_URL,
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-].filter(Boolean);
+const normalizeOrigin = (val) => (val ? String(val).trim().replace(/\/+$/, '') : '');
+
+const allowedOrigins = new Set(
+  [
+    process.env.CLIENT_URL,
+    process.env.PUBLIC_SITE_URL,
+    process.env.URL,
+    process.env.DEPLOY_PRIME_URL,
+    process.env.DEPLOY_URL,
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean)
+);
 
 app.use(
   helmet({
@@ -37,14 +46,24 @@ app.use(
 );
 
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
-        return callback(null, true);
-      }
-      return callback(new Error('Origen no permitido por CORS'));
-    },
-    credentials: true,
+  cors((req, callback) => {
+    const origin = normalizeOrigin(req.headers?.origin);
+    const reqHost = req.headers?.['x-forwarded-host'] || req.headers?.host;
+    const sameOriginHttps = reqHost ? `https://${reqHost}` : '';
+    const sameOriginHttp = reqHost ? `http://${reqHost}` : '';
+
+    const isAllowed =
+      !origin ||
+      process.env.NODE_ENV !== 'production' ||
+      allowedOrigins.has(origin) ||
+      (reqHost && (origin === sameOriginHttps || origin === sameOriginHttp));
+
+    if (isAllowed) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    const corsErr = new Error(`Origen no permitido por CORS: ${origin}`);
+    corsErr.status = 403;
+    return callback(corsErr);
   })
 );
 
@@ -97,7 +116,10 @@ app.use('/api/rendiciones', rendicionesRoutes);
 
 app.use((err, req, res, next) => {
   console.error('[Express Unhandled Error]:', err);
-  res.status(500).json({ error: 'Error interno en el servidor.' });
+  const status = err.status || 500;
+  res.status(status).json({
+    error: status === 403 ? err.message : 'Error interno en el servidor.',
+  });
 });
 
 module.exports = app;
