@@ -137,23 +137,53 @@ router.put('/usuarios/:id', async (req, res) => {
     const target = await Usuario.findByPk(req.params.id);
     if (!target) return res.status(404).json({ error: 'Usuario no encontrado.' });
 
-    if ((target.rol === 'sysadmin' || req.body.rol === 'sysadmin') && req.user.rol !== 'sysadmin') {
-      return res.status(403).json({ error: 'Solo un SysAdmin puede modificar usuarios SysAdmin.' });
+    if (req.user.rol !== 'sysadmin') {
+      if (!['operario', 'pendiente_aprobacion'].includes(target.rol)) {
+        return res.status(403).json({
+          error: 'Un Administrador solo puede modificar usuarios operarios o pendientes.',
+        });
+      }
+      if (req.body.rol === 'sysadmin') {
+        return res.status(403).json({ error: 'Solo un SysAdmin puede asignar rol SysAdmin.' });
+      }
+    }
+
+    const fields = {};
+    if (req.body.email !== undefined) {
+      const normalizedEmail = String(req.body.email).trim().toLowerCase();
+      if (!normalizedEmail) {
+        return res.status(400).json({ error: 'El correo electrónico no puede estar vacío.' });
+      }
+      if (normalizedEmail !== target.email.toLowerCase()) {
+        const conflict = await Usuario.findOne({
+          where: { email: normalizedEmail, id: { [Op.ne]: target.id } },
+        });
+        if (conflict) {
+          return res.status(409).json({ error: 'Ya existe otro usuario registrado con ese correo.' });
+        }
+        fields.email = normalizedEmail;
+      }
+    }
+
+    if (req.body.nombre_completo !== undefined) fields.nombre_completo = String(req.body.nombre_completo).trim();
+    if (req.body.telefono !== undefined) fields.telefono = req.body.telefono ? String(req.body.telefono).trim() : null;
+    if (req.body.rol !== undefined) fields.rol = req.body.rol;
+    if (req.body.habilitado !== undefined) fields.habilitado = Boolean(req.body.habilitado);
+    if (req.body.geolocalizacion_habilitada !== undefined) {
+      fields.geolocalizacion_habilitada = Boolean(req.body.geolocalizacion_habilitada);
+    }
+    if (req.body.vehiculo_info !== undefined) {
+      fields.vehiculo_info = req.body.vehiculo_info ? String(req.body.vehiculo_info).trim() : null;
+    }
+    if (req.body.password) {
+      fields.password_hash = await bcrypt.hash(String(req.body.password), 10);
+      fields.supabase_uid = await syncSupabasePassword(
+        { ...target.toJSON(), email: fields.email || target.email },
+        String(req.body.password)
+      );
     }
 
     const updated = await withAudit({ ...req, actionDesc: `Actualización de usuario ${target.email}` }, async (transaction) => {
-      const fields = {};
-      if (req.body.nombre_completo !== undefined) fields.nombre_completo = req.body.nombre_completo;
-      if (req.body.telefono !== undefined) fields.telefono = req.body.telefono;
-      if (req.body.rol !== undefined) fields.rol = req.body.rol;
-      if (req.body.habilitado !== undefined) fields.habilitado = Boolean(req.body.habilitado);
-      if (req.body.geolocalizacion_habilitada !== undefined) {
-        fields.geolocalizacion_habilitada = Boolean(req.body.geolocalizacion_habilitada);
-      }
-      if (req.body.vehiculo_info !== undefined) fields.vehiculo_info = req.body.vehiculo_info;
-      if (req.body.password) {
-        fields.password_hash = await bcrypt.hash(String(req.body.password), 10);
-      }
       await target.update(fields, { transaction });
       return target;
     });

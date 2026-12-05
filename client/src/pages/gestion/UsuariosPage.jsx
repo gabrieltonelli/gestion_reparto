@@ -1,12 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { UserPlus, MapPin, ShieldCheck, X, KeyRound, Copy, Check, RefreshCw, Eye, EyeOff } from 'lucide-react';
+import { UserPlus, MapPin, ShieldCheck, X, KeyRound, Copy, Check, RefreshCw, Eye, EyeOff, Edit } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { useAuth } from '../../context/AuthContext';
+
+const EMPTY_FORM = {
+  email: '',
+  nombre_completo: '',
+  telefono: '',
+  password: '',
+  rol: 'operario',
+  vehiculo_info: '',
+  habilitado: true,
+  geolocalizacion_habilitada: true,
+  debe_cambiar_password: true,
+};
 
 export default function UsuariosPage() {
   const { user: currentUser } = useAuth();
   const [usuarios, setUsuarios] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
   const [pwdModal, setPwdModal] = useState({ open: false, target: null });
   const [pwdForm, setPwdForm] = useState({
     password: '',
@@ -17,17 +30,9 @@ export default function UsuariosPage() {
   const [pwdResult, setPwdResult] = useState(null);
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
 
-  const [form, setForm] = useState({
-    email: '',
-    nombre_completo: '',
-    telefono: '',
-    password: '',
-    rol: 'operario',
-    vehiculo_info: '',
-    geolocalizacion_habilitada: true,
-    debe_cambiar_password: true,
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const load = async () => {
     const res = await apiFetch('/gestion/usuarios');
@@ -38,28 +43,58 @@ export default function UsuariosPage() {
     load();
   }, []);
 
-  const canManagePassword = (target) => {
+  const canManageUser = (target) => {
     if (!currentUser) return false;
     if (currentUser.rol === 'sysadmin') return true;
     return ['operario', 'pendiente_aprobacion'].includes(target.rol);
   };
 
-  const handleCreate = async (e) => {
+  const openCreateModal = () => {
+    setEditingUser(null);
+    setForm(EMPTY_FORM);
+    setErrorMsg('');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (u) => {
+    setEditingUser(u);
+    setForm({
+      email: u.email || '',
+      nombre_completo: u.nombre_completo || '',
+      telefono: u.telefono || '',
+      password: '',
+      rol: u.rol || 'operario',
+      vehiculo_info: u.vehiculo_info || '',
+      habilitado: Boolean(u.habilitado),
+      geolocalizacion_habilitada: Boolean(u.geolocalizacion_habilitada),
+      debe_cambiar_password: Boolean(u.debe_cambiar_password),
+    });
+    setErrorMsg('');
+    setModalOpen(true);
+  };
+
+  const handleSaveUser = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+    setStatusMsg('');
     try {
-      await apiFetch('/gestion/usuarios', { method: 'POST', body: JSON.stringify(form) });
+      if (editingUser) {
+        const { password, debe_cambiar_password, ...editPayload } = form;
+        await apiFetch(`/gestion/usuarios/${editingUser.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(editPayload),
+        });
+        setStatusMsg(`Usuario ${form.nombre_completo} actualizado correctamente.`);
+      } else {
+        await apiFetch('/gestion/usuarios', {
+          method: 'POST',
+          body: JSON.stringify(form),
+        });
+        setStatusMsg(`Usuario ${form.nombre_completo} creado correctamente.`);
+      }
       setModalOpen(false);
-      setForm({
-        email: '',
-        nombre_completo: '',
-        telefono: '',
-        password: '',
-        rol: 'operario',
-        vehiculo_info: '',
-        geolocalizacion_habilitada: true,
-        debe_cambiar_password: true,
-      });
+      setEditingUser(null);
+      setForm(EMPTY_FORM);
       load();
     } catch (err) {
       setErrorMsg(err.message);
@@ -127,13 +162,15 @@ export default function UsuariosPage() {
         <div>
           <h2 style={{ margin: 0 }}>Gestión de Usuarios, Roles y Control de GPS</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
-            Administrá cuentas autorizadas, definí o reseteá contraseñas temporales y controlá el envío de geolocalización por operario.
+            Administrá cuentas autorizadas, editá datos de operarios, definí o reseteá contraseñas temporales y controlá el GPS.
           </p>
         </div>
-        <button type="button" className="ge-btn ge-btn-primary" onClick={() => setModalOpen(true)}>
+        <button type="button" className="ge-btn ge-btn-primary" onClick={openCreateModal}>
           <UserPlus size={16} /> Nuevo Usuario
         </button>
       </div>
+
+      {statusMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{statusMsg}</div>}
 
       <div className="ge-card">
         <div className="ge-table-wrap">
@@ -141,7 +178,7 @@ export default function UsuariosPage() {
             <thead>
               <tr>
                 <th>Nombre</th>
-                <th>Email</th>
+                <th>Email / Teléfono</th>
                 <th>Rol</th>
                 <th>Estado</th>
                 <th>Envío Geolocalización</th>
@@ -160,9 +197,18 @@ export default function UsuariosPage() {
                       </span>
                     )}
                   </td>
-                  <td>{u.email}</td>
                   <td>
-                    <select className="ge-select" style={{ width: 'auto' }} value={u.rol} onChange={(e) => updateUsuario(u.id, { rol: e.target.value })}>
+                    <div>{u.email}</div>
+                    {u.telefono && <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{u.telefono}</div>}
+                  </td>
+                  <td>
+                    <select
+                      className="ge-select"
+                      style={{ width: 'auto' }}
+                      value={u.rol}
+                      disabled={!canManageUser(u)}
+                      onChange={(e) => updateUsuario(u.id, { rol: e.target.value })}
+                    >
                       <option value="sysadmin">SysAdmin</option>
                       <option value="administrador">Administrador</option>
                       <option value="operario">Operario</option>
@@ -173,6 +219,7 @@ export default function UsuariosPage() {
                     <button
                       type="button"
                       className={`ge-btn ge-btn-sm ${u.habilitado ? 'ge-btn-success' : 'ge-btn-danger'}`}
+                      disabled={!canManageUser(u)}
                       onClick={() => updateUsuario(u.id, { habilitado: !u.habilitado })}
                     >
                       <ShieldCheck size={14} /> {u.habilitado ? 'Habilitado' : 'Deshabilitado'}
@@ -182,6 +229,7 @@ export default function UsuariosPage() {
                     <button
                       type="button"
                       className={`ge-btn ge-btn-sm ${u.geolocalizacion_habilitada ? 'ge-btn-primary' : ''}`}
+                      disabled={!canManageUser(u)}
                       onClick={() => toggleGeo(u)}
                     >
                       <MapPin size={14} /> {u.geolocalizacion_habilitada ? 'GPS Activo' : 'GPS Bloqueado'}
@@ -189,10 +237,15 @@ export default function UsuariosPage() {
                   </td>
                   <td>{u.vehiculo_info || '-'}</td>
                   <td>
-                    {canManagePassword(u) ? (
-                      <button type="button" className="ge-btn ge-btn-sm" onClick={() => openPwdModal(u)}>
-                        <KeyRound size={14} /> Contraseña
-                      </button>
+                    {canManageUser(u) ? (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button type="button" className="ge-btn ge-btn-sm" onClick={() => openEditModal(u)}>
+                          <Edit size={14} /> Editar
+                        </button>
+                        <button type="button" className="ge-btn ge-btn-sm" onClick={() => openPwdModal(u)}>
+                          <KeyRound size={14} /> Contraseña
+                        </button>
+                      </div>
                     ) : (
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>Solo SysAdmin</span>
                     )}
@@ -205,16 +258,16 @@ export default function UsuariosPage() {
       </div>
 
       {modalOpen && (
-        <div className="ge-modal-backdrop">
+        <div className="ge-modal-backdrop" role="dialog" aria-modal="true" aria-label={editingUser ? 'Editar usuario' : 'Alta de usuario'}>
           <div className="ge-modal" style={{ maxWidth: 460 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-              <h3 style={{ margin: 0 }}>Alta de Usuario</h3>
+              <h3 style={{ margin: 0 }}>{editingUser ? `Editar Usuario · ${editingUser.nombre_completo}` : 'Alta de Usuario'}</h3>
               <button type="button" className="ge-btn ge-btn-sm" onClick={() => setModalOpen(false)}>
                 <X size={16} />
               </button>
             </div>
-            {errorMsg && <div className="ge-badge ge-badge-danger" style={{ marginBottom: 10 }}>{errorMsg}</div>}
-            <form onSubmit={handleCreate} style={{ display: 'grid', gap: 10 }}>
+            {errorMsg && <div className="ge-badge ge-badge-danger" style={{ width: '100%', padding: 8, marginBottom: 10 }}>{errorMsg}</div>}
+            <form onSubmit={handleSaveUser} style={{ display: 'grid', gap: 10 }}>
               <div>
                 <label className="ge-label">Nombre completo</label>
                 <input className="ge-input" required value={form.nombre_completo} onChange={(e) => setForm({ ...form, nombre_completo: e.target.value })} />
@@ -224,9 +277,15 @@ export default function UsuariosPage() {
                 <input type="email" className="ge-input" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </div>
               <div>
-                <label className="ge-label">Contraseña inicial</label>
-                <input type="password" className="ge-input" required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                <label className="ge-label">Teléfono</label>
+                <input className="ge-input" placeholder="+54 11 ..." value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} />
               </div>
+              {!editingUser && (
+                <div>
+                  <label className="ge-label">Contraseña inicial</label>
+                  <input type="password" className="ge-input" required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                </div>
+              )}
               <div>
                 <label className="ge-label">Rol</label>
                 <select className="ge-select" value={form.rol} onChange={(e) => setForm({ ...form, rol: e.target.value })}>
@@ -239,17 +298,26 @@ export default function UsuariosPage() {
                 <label className="ge-label">Vehículo (para operarios)</label>
                 <input className="ge-input" value={form.vehiculo_info} onChange={(e) => setForm({ ...form, vehiculo_info: e.target.value })} />
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input type="checkbox" checked={form.debe_cambiar_password} onChange={(e) => setForm({ ...form, debe_cambiar_password: e.target.checked })} />
-                Exigir cambio de contraseña en el primer ingreso
-              </label>
+              {editingUser ? (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input type="checkbox" checked={form.habilitado} onChange={(e) => setForm({ ...form, habilitado: e.target.checked })} />
+                  Usuario habilitado para ingresar al sistema
+                </label>
+              ) : (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input type="checkbox" checked={form.debe_cambiar_password} onChange={(e) => setForm({ ...form, debe_cambiar_password: e.target.checked })} />
+                  Exigir cambio de contraseña en el primer ingreso
+                </label>
+              )}
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <input type="checkbox" checked={form.geolocalizacion_habilitada} onChange={(e) => setForm({ ...form, geolocalizacion_habilitada: e.target.checked })} />
                 Habilitar envío de geolocalización en tiempo real
               </label>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="ge-btn" onClick={() => setModalOpen(false)}>Cancelar</button>
-                <button type="submit" className="ge-btn ge-btn-primary">Crear Usuario</button>
+                <button type="submit" className="ge-btn ge-btn-primary">
+                  {editingUser ? 'Guardar Cambios' : 'Crear Usuario'}
+                </button>
               </div>
             </form>
           </div>

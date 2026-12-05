@@ -110,6 +110,7 @@ En **Usuarios y GPS** podés:
 - Asignar roles (**SysAdmin**, **Administrador**, **Operario**).
 - Habilitar o deshabilitar el acceso de un usuario.
 - Activar o desactivar el permiso de envío GPS por repartidor.
+- **Editar datos del operario o usuario** (nombre, email, teléfono, vehículo, rol, estado y GPS) tocando el botón **Editar**.
 - **Definir, resetear o generar contraseñas temporales** con el botón **Contraseña**: un Administrador puede hacerlo sobre cualquier operario o cuenta pendiente (y un SysAdmin sobre cualquier rol). Podés copiar la clave o enviarla por correo y exigir que el usuario la cambie por una propia en su próximo ingreso.
 
 ![Gestión de usuarios y control de geolocalización](screenshots/usuarios.png)

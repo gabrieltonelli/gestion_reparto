@@ -142,7 +142,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
 
     await expect(page.getByText(/Hoja de Carga y Mi Caja del Día/i)).toBeVisible();
     await expect(page.getByText(/Geolocalización en vivo/i)).toBeVisible();
-    await expect(page.getByText(/Laura Gómez/i)).toBeVisible();
+    await expect(page.getByText(/Laura Gómez/i).first()).toBeVisible();
     await shot(page, 'operario-mobile-ruta.png');
 
     await page.getByRole('button', { name: /Enviar Ubicación Ahora/i }).click();
@@ -211,6 +211,15 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('link', { name: /Usuarios y GPS/i }).click();
     const rowOperario2 = page.locator('table tbody tr', { hasText: 'operario2@entregas.local' });
     await expect(rowOperario2).toBeVisible();
+
+    // Editar datos del operario (teléfono y vehículo)
+    await rowOperario2.getByRole('button', { name: /Editar/i }).click();
+    const editDialog = page.getByRole('dialog', { name: /Editar usuario/i });
+    await expect(editDialog).toBeVisible();
+    await editDialog.getByPlaceholder(/\+54 11/i).fill('+54 11 5501-9999');
+    await editDialog.locator('input').nth(3).fill('Kangoo Azul · AC-456-EF (Actualizado)');
+    await editDialog.getByRole('button', { name: /Guardar Cambios/i }).click();
+    await expect(rowOperario2.getByText('Kangoo Azul · AC-456-EF (Actualizado)')).toBeVisible();
 
     await rowOperario2.getByRole('button', { name: /Contraseña/i }).click();
     const dialog = page.getByRole('dialog', { name: /Gestionar contraseña de usuario/i });
