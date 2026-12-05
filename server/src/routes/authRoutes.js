@@ -11,6 +11,7 @@ const {
   requireAuth,
   isBypassAllowed,
 } = require('../middlewares/auth');
+const { syncSupabasePassword } = require('../services/passwordService');
 
 const router = express.Router();
 
@@ -423,6 +424,78 @@ router.post('/logout', requireAuth, async (req, res) => {
   }
   clearSessionCookie(res);
   return res.json({ message: 'Sesión cerrada correctamente.' });
+});
+
+/**
+ * POST /api/auth/cambiar-password
+ * Permite al usuario autenticado actualizar su propia contraseña
+ * (sin exigir contraseña actual si tiene marcada una clave temporal `debe_cambiar_password`).
+ */
+router.post('/cambiar-password', requireAuth, async (req, res) => {
+  try {
+    const { current_password, new_password } = req.body;
+    const nextPassword = String(new_password || '');
+    if (nextPassword.length < 6) {
+      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+    }
+
+    const dbUser = await Usuario.findByPk(req.user.id);
+    if (!dbUser) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    if (!dbUser.debe_cambiar_password) {
+      if (!current_password) {
+        return res.status(400).json({ error: 'Debe ingresar su contraseña actual.' });
+      }
+      const validLocal = dbUser.password_hash
+        ? await bcrypt.compare(String(current_password), dbUser.password_hash)
+        : false;
+
+      let validSupa = false;
+      if (!validLocal && supabasePublic) {
+        const { error } = await supabasePublic.auth.signInWithPassword({
+          email: dbUser.email,
+          password: String(current_password),
+        });
+        validSupa = !error;
+      }
+
+      if (!validLocal && !validSupa) {
+        return res.status(401).json({ error: 'La contraseña actual ingresada no es correcta.' });
+      }
+    }
+
+    const newHash = await bcrypt.hash(nextPassword, 10);
+    const supabaseUid = await syncSupabasePassword(dbUser, nextPassword);
+
+    await withAudit(
+      {
+        ...req,
+        actionDesc: dbUser.debe_cambiar_password
+          ? 'Definición de contraseña personal tras clave temporal'
+          : 'Cambio de contraseña de usuario',
+      },
+      async (transaction) => {
+        await dbUser.update(
+          {
+            password_hash: newHash,
+            debe_cambiar_password: false,
+            supabase_uid: dbUser.supabase_uid || supabaseUid,
+          },
+          { transaction }
+        );
+      }
+    );
+
+    return res.json({
+      message: 'Contraseña actualizada correctamente.',
+      user: serializeSafeUser(dbUser),
+    });
+  } catch (err) {
+    console.error('[POST /api/auth/cambiar-password Error]:', err);
+    return res.status(500).json({ error: 'Error interno al actualizar la contraseña.' });
+  }
 });
 
 module.exports = router;

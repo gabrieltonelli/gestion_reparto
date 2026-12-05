@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -22,6 +22,8 @@ import {
   MessageSquarePlus,
   Truck,
   Calculator,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -49,8 +51,22 @@ export default function GestorLayout() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('ge_sidebar_collapsed') === 'true');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [pushStatus, setPushStatus] = useState('');
+
+  useEffect(() => {
+    localStorage.setItem('ge_sidebar_collapsed', String(collapsed));
+  }, [collapsed]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
 
   const handleEnablePush = async () => {
     try {
@@ -63,14 +79,22 @@ export default function GestorLayout() {
 
   return (
     <div className="ge-shell">
-      <aside className={`ge-sidebar ${sidebarOpen ? 'open' : ''}`}>
+      {sidebarOpen && (
+        <div
+          className="ge-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <aside className={`ge-sidebar ${sidebarOpen ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
         <div className="ge-brand">
           <div className="ge-brand-badge">{import.meta.env.VITE_APP_EXTRA_SHORT || 'GE'}</div>
-          <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="ge-brand-text" style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 800, fontSize: '0.95rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--sidebar-muted)' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--sidebar-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {empresa?.nombre_empresa || 'Panel de Gestión'}
             </div>
           </div>
@@ -92,11 +116,12 @@ export default function GestorLayout() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                title={item.label}
                 className={({ isActive }) => `ge-nav-link ${isActive ? 'active' : ''}`}
                 onClick={() => setSidebarOpen(false)}
               >
-                <Icon size={18} />
-                <span>{item.label}</span>
+                <Icon size={18} style={{ flexShrink: 0 }} />
+                <span className="ge-nav-label">{item.label}</span>
               </NavLink>
             );
           })}
@@ -105,11 +130,13 @@ export default function GestorLayout() {
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'grid', gap: 6 }}>
           <button
             type="button"
-            className="ge-btn ge-btn-sm"
-            style={{ width: '100%', justifyContent: 'flex-start' }}
+            className="ge-btn ge-btn-sm ge-sidebar-footer-btn"
+            title="Vista App Operario"
+            style={{ width: '100%', justifyContent: collapsed ? 'center' : 'flex-start' }}
             onClick={() => navigate('/operario')}
           >
-            <Truck size={15} /> Vista App Operario
+            <Truck size={15} style={{ flexShrink: 0 }} />
+            <span className="ge-nav-label">Vista App Operario</span>
           </button>
         </div>
       </aside>
@@ -124,6 +151,15 @@ export default function GestorLayout() {
               aria-label="Abrir menú"
             >
               <Menu size={18} />
+            </button>
+            <button
+              type="button"
+              className="ge-btn ge-btn-sm ge-desktop-only"
+              onClick={() => setCollapsed((prev) => !prev)}
+              aria-label={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+              title={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+            >
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
             </button>
             <div>
               <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{user?.nombre_completo}</div>

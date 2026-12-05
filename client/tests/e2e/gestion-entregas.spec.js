@@ -16,7 +16,7 @@ async function shot(page, filename) {
 test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () => {
   test('1. Login Admin, seguridad DOM, Alertas Inteligentes y Dashboard Claro/Oscuro', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: /Gestión de Entregas/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Gestión de (Entregas|Reparto)/i })).toBeVisible();
     await shot(page, 'login.png');
 
     await page.getByPlaceholder('usuario@empresa.com').fill('admin@entregas.local');
@@ -29,11 +29,27 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
 
     // Verificar que no haya tokens ni roles expuestos en localStorage/sessionStorage
     const storageDump = await page.evaluate(() => ({
-      lsKeys: Object.keys(localStorage).filter((k) => k !== 'ge_theme' && k !== 'ge_offline_ops'),
+      lsKeys: Object.keys(localStorage).filter(
+        (k) => k !== 'ge_theme' && k !== 'ge_offline_ops' && k !== 'ge_sidebar_collapsed'
+      ),
       ssKeys: Object.keys(sessionStorage),
     }));
     expect(storageDump.lsKeys).toEqual([]);
     expect(storageDump.ssKeys).toEqual([]);
+
+    // Probar colapsar/expandir el sidebar (mini-drawer)
+    const aside = page.locator('aside.ge-sidebar');
+    await page.getByRole('button', { name: /Contraer menú lateral/i }).click();
+    await expect(aside).toHaveClass(/collapsed/);
+    await page.waitForTimeout(280);
+    const collapsedBox = await aside.boundingBox();
+    expect(collapsedBox.width).toBeLessThanOrEqual(85);
+
+    await page.getByRole('button', { name: /Expandir menú lateral/i }).click();
+    await expect(aside).not.toHaveClass(/collapsed/);
+    await page.waitForTimeout(280);
+    const expandedBox = await aside.boundingBox();
+    expect(expandedBox.width).toBeGreaterThanOrEqual(240);
 
     await shot(page, 'dashboard-light.png');
 
@@ -69,9 +85,16 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await expect(page.getByText(/Recorrido optimizado/i)).toBeVisible();
     await shot(page, 'recorridos.png');
 
-    // Agenda Reparto
+    // Agenda Reparto (programar salida para hoy si aún no existe, asegurando paradas frescas)
     await page.getByRole('link', { name: /Agenda Reparto/i }).click();
     await expect(page.getByText(/Agenda de Reparto y Despacho/i)).toBeVisible();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const hasTodayAgenda = (await page.getByText(todayIso).count()) > 0;
+    if (!hasTodayAgenda) {
+      await page.getByRole('button', { name: /Programar Salida/i }).click();
+      await page.getByRole('button', { name: /Generar Agenda/i }).click();
+      await expect(page.getByText(todayIso).first()).toBeVisible();
+    }
     await shot(page, 'agenda.png');
 
     // Cuenta Corriente: Pago + Facturar Abonos del Mes
@@ -177,5 +200,46 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.locator('[role="dialog"] textarea').fill('Excelente flujo de seguimiento, rendiciones y optimización.');
     await page.getByRole('button', { name: /Enviar Feedback/i }).click();
     await expect(page.getByText(/Gracias por tu comentario/i)).toBeVisible();
+  });
+
+  test('5. Gestión de contraseña temporal para operario y cambio obligatorio en próximo ingreso', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Administrador de Gestión/i }).click();
+    await page.waitForURL('**/gestion');
+
+    await page.getByRole('link', { name: /Usuarios y GPS/i }).click();
+    const rowOperario2 = page.locator('table tbody tr', { hasText: 'operario2@entregas.local' });
+    await expect(rowOperario2).toBeVisible();
+
+    await rowOperario2.getByRole('button', { name: /Contraseña/i }).click();
+    const dialog = page.getByRole('dialog', { name: /Gestionar contraseña de usuario/i });
+    await expect(dialog).toBeVisible();
+    await dialog.getByPlaceholder(/Escribí una clave/i).fill('TempPass2026!');
+    await shot(page, 'usuarios-password.png');
+    await dialog.getByRole('button', { name: /Guardar Contraseña/i }).click();
+    await expect(dialog.getByText(/Contraseña temporal actualizada/i)).toBeVisible();
+    await dialog.getByRole('button', { name: /Listo/i }).click();
+
+    await expect(rowOperario2.getByText('Clave temporal')).toBeVisible();
+
+    // Cerrar sesión e ingresar como operario2 con la clave temporal
+    await page.getByRole('button', { name: /Salir/i }).click();
+    await page.waitForURL('**/login');
+
+    await page.getByPlaceholder('usuario@empresa.com').fill('operario2@entregas.local');
+    await page.getByPlaceholder('••••••••').fill('TempPass2026!');
+    await page.getByRole('button', { name: /Ingresar con Email/i }).click();
+
+    await page.waitForURL('**/cambiar-password');
+    await expect(page.getByText(/Tenés una contraseña temporal asignada/i)).toBeVisible();
+
+    const pwdInputs = page.locator('input[type="password"]');
+    await pwdInputs.nth(0).fill('Operario2026!');
+    await pwdInputs.nth(1).fill('Operario2026!');
+    await page.getByRole('button', { name: /Guardar Nueva Contraseña/i }).click();
+
+    await page.waitForURL('**/operario');
+    await expect(page.getByText(/Martín Quiroga/i)).toBeVisible();
   });
 });

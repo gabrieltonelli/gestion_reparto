@@ -19,6 +19,8 @@ const {
 } = require('../models');
 const { requireAuth, requireRole, serializeSafeUser } = require('../middlewares/auth');
 const { optimizeStops } = require('../services/routeOptimizer');
+const { generateTempPassword, syncSupabasePassword } = require('../services/passwordService');
+const emailService = require('../services/emailService');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('sysadmin', 'administrador'));
@@ -77,7 +79,16 @@ router.get('/usuarios', async (req, res) => {
 
 router.post('/usuarios', async (req, res) => {
   try {
-    const { email, nombre_completo, telefono, password, rol, vehiculo_info, geolocalizacion_habilitada } = req.body;
+    const {
+      email,
+      nombre_completo,
+      telefono,
+      password,
+      rol,
+      vehiculo_info,
+      geolocalizacion_habilitada,
+      debe_cambiar_password,
+    } = req.body;
     if (!email || !nombre_completo || !rol) {
       return res.status(400).json({ error: 'Email, nombre completo y rol son obligatorios.' });
     }
@@ -91,6 +102,13 @@ router.post('/usuarios', async (req, res) => {
     }
 
     const hash = password ? await bcrypt.hash(String(password), 10) : null;
+    const supabaseUid = password
+      ? await syncSupabasePassword(
+          { email: normalizedEmail, nombre_completo: String(nombre_completo).trim(), rol },
+          String(password)
+        )
+      : null;
+
     const created = await withAudit({ ...req, actionDesc: `Alta de usuario ${normalizedEmail} (${rol})` }, async (transaction) => {
       return Usuario.create(
         {
@@ -98,9 +116,11 @@ router.post('/usuarios', async (req, res) => {
           nombre_completo: String(nombre_completo).trim(),
           telefono: telefono || null,
           password_hash: hash,
+          supabase_uid: supabaseUid,
           rol,
           vehiculo_info: vehiculo_info || null,
           habilitado: true,
+          debe_cambiar_password: Boolean(debe_cambiar_password),
           geolocalizacion_habilitada: geolocalizacion_habilitada !== undefined ? Boolean(geolocalizacion_habilitada) : rol === 'operario',
         },
         { transaction }
@@ -159,6 +179,110 @@ router.patch('/usuarios/:id/geolocalizacion', async (req, res) => {
 
     return res.json({ usuario: serializeSafeUser(target) });
   } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/gestion/usuarios/:id/reset-password
+ * Permite a un Administrador (para operarios/pendientes) o SysAdmin (cualquier usuario)
+ * definir o generar una contraseña temporal con cambio obligatorio opcional.
+ */
+router.post('/usuarios/:id/reset-password', async (req, res) => {
+  try {
+    const target = await Usuario.findByPk(req.params.id);
+    if (!target) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    // Regla jerárquica: Administrador solo puede gestionar operarios o pendientes; SysAdmin a todos
+    if (
+      req.user.rol !== 'sysadmin' &&
+      !['operario', 'pendiente_aprobacion'].includes(target.rol)
+    ) {
+      return res.status(403).json({
+        error: 'Un Administrador solo puede establecer o resetear la contraseña de operarios o cuentas pendientes.',
+      });
+    }
+
+    const { password, generar_temporal = false, es_temporal = true, enviar_email = false } = req.body;
+    const finalPassword = generar_temporal ? generateTempPassword() : String(password || '').trim();
+
+    if (finalPassword.length < 6) {
+      return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres.' });
+    }
+
+    const passwordHash = await bcrypt.hash(finalPassword, 10);
+    const supabaseUid = await syncSupabasePassword(target, finalPassword);
+
+    await withAudit(
+      {
+        ...req,
+        actionDesc: `Restablecimiento de contraseña${es_temporal ? ' temporal' : ''} para ${target.email}`,
+      },
+      async (transaction) => {
+        await target.update(
+          {
+            password_hash: passwordHash,
+            debe_cambiar_password: Boolean(es_temporal),
+            supabase_uid: target.supabase_uid || supabaseUid,
+          },
+          { transaction }
+        );
+      }
+    );
+
+    let emailResult = null;
+    if (enviar_email && target.email) {
+      try {
+        const loginUrl = `${(
+          process.env.PUBLIC_SITE_URL ||
+          process.env.CLIENT_URL ||
+          process.env.URL ||
+          'http://localhost:5173'
+        ).replace(/\/+$/, '')}/login`;
+        const header = await emailService.getHeaderHtml(
+          'Credenciales de Acceso',
+          'Gestión de Entregas (GE)'
+        );
+        emailResult = await emailService.sendMail(
+          {
+            to: target.email,
+            subject: '[GE] Tu contraseña de acceso fue actualizada',
+            html: `
+              <div style="font-family:Segoe UI, Arial, sans-serif; max-width:560px; margin:0 auto; border:1px solid #e2e8f0; border-radius:10px; overflow:hidden;">
+                ${header}
+                <div style="padding:20px;">
+                  <p>Hola <strong>${target.nombre_completo}</strong>,</p>
+                  <p>Un administrador generó una nueva contraseña ${es_temporal ? '<strong>temporal</strong> ' : ''}para tu cuenta:</p>
+                  <p style="background:#f1f5f9; padding:12px 16px; border-radius:8px; font-size:18px; font-weight:700; letter-spacing:0.5px;">
+                    ${finalPassword}
+                  </p>
+                  ${
+                    es_temporal
+                      ? '<p>Al ingresar por primera vez, el sistema te pedirá definir tu contraseña personal.</p>'
+                      : ''
+                  }
+                  <p><a href="${loginUrl}" style="display:inline-block; background:#0284c7; color:#fff; padding:10px 18px; border-radius:8px; text-decoration:none; font-weight:600;">Ingresar al sistema</a></p>
+                </div>
+              </div>
+            `,
+          },
+          'internal'
+        );
+      } catch (mailErr) {
+        emailResult = { ok: false, error: mailErr.message };
+      }
+    }
+
+    return res.json({
+      message: `Contraseña ${es_temporal ? 'temporal ' : ''}actualizada para ${target.nombre_completo}.`,
+      usuario: serializeSafeUser(target),
+      temporaryPassword: finalPassword,
+      emailResult,
+    });
+  } catch (err) {
+    console.error('[POST /api/gestion/usuarios/:id/reset-password Error]:', err);
     return res.status(500).json({ error: err.message });
   }
 });
@@ -580,7 +704,6 @@ router.post('/agenda/generar', async (req, res) => {
     const recorrido = await Recorrido.findByPk(recorrido_id, {
       include: [
         { model: RecorridoCliente, as: 'paradas', include: [{ model: Cliente, as: 'cliente', include: [{ model: PlanPromocion, as: 'plan', include: [{ model: Producto, as: 'producto' }] }] }] },
-        { model: RecorridoOperario, as: 'operarios' },
       ],
     });
     if (!recorrido) return res.status(404).json({ error: 'Recorrido no encontrado.' });

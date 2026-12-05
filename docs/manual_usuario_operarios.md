@@ -11,6 +11,7 @@ La App de Operario está pensada para usarse cómodamente desde cualquier smartp
 ### 1. Ingreso y Pantalla "Mi Ruta"
 
 1. Abrí la aplicación en el celular e ingresá con tu correo y contraseña (o con Google).
+   - *Nota:* Si un administrador te asignó una **contraseña temporal**, apenas ingreses el sistema te llevará a una pantalla para que elijas tu contraseña personal definitiva (mínimo 6 caracteres).
 2. En la pantalla principal **Mi Ruta** vas a ver:
    - La tarjeta **Hoja de Carga y Mi Caja del Día**, que te muestra qué productos tenés que cargar en el vehículo, cuánto efectivo llevás cobrado en mano, tus cobros digitales y cuántos envases entregaste/recuperaste.
    - Tu **estado de geolocalización en vivo** (indica si Administración tiene habilitado tu seguimiento GPS).

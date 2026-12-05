@@ -8,7 +8,7 @@ Bienvenido a **Gestión de Entregas (GE)**, la plataforma diseñada para adminis
 
 Al ingresar a la aplicación verás la pantalla de inicio de sesión. Podés entrar con tu **correo electrónico y contraseña**, o con tu cuenta de **Google** si tu empresa la tiene vinculada.
 
-> **Tip visual:** En la esquina superior derecha siempre tenés el botón de **Luna / Sol** para alternar entre **Modo Claro** y **Modo Oscuro**, y el botón **Sugerencias (Feedback)** para enviar ideas o reportar cualquier inconveniente.
+> **Tip visual:** En la esquina superior derecha siempre tenés el botón de **Luna / Sol** para alternar entre **Modo Claro** y **Modo Oscuro**, y el botón **Sugerencias (Feedback)** para enviar ideas o reportar cualquier inconveniente. Además, desde la esquina superior izquierda podés **achicar o expandir el menú lateral** (modo íconos en computadora o menú deslizable en celular/tablet) para ganar espacio de trabajo en mapas y tablas.
 
 ![Pantalla de inicio de sesión](screenshots/login.png)
 
@@ -110,8 +110,11 @@ En **Usuarios y GPS** podés:
 - Asignar roles (**SysAdmin**, **Administrador**, **Operario**).
 - Habilitar o deshabilitar el acceso de un usuario.
 - Activar o desactivar el permiso de envío GPS por repartidor.
+- **Definir, resetear o generar contraseñas temporales** con el botón **Contraseña**: un Administrador puede hacerlo sobre cualquier operario o cuenta pendiente (y un SysAdmin sobre cualquier rol). Podés copiar la clave o enviarla por correo y exigir que el usuario la cambie por una propia en su próximo ingreso.
 
 ![Gestión de usuarios y control de geolocalización](screenshots/usuarios.png)
+
+![Modal para definir o generar contraseña temporal](screenshots/usuarios-password.png)
 
 ---
 

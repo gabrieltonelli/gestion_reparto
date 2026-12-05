@@ -109,6 +109,11 @@ const Usuario = sequelize.define(
       allowNull: false,
       defaultValue: true,
     },
+    debe_cambiar_password: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     geolocalizacion_habilitada: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

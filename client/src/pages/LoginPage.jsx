@@ -25,6 +25,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (user) {
       if (user.rol === 'pendiente_aprobacion') navigate('/pendiente');
+      else if (user.debe_cambiar_password) navigate('/cambiar-password');
       else if (user.rol === 'operario') navigate('/operario');
       else navigate('/gestion');
     }
@@ -44,6 +45,7 @@ export default function LoginPage() {
     try {
       const logged = await login(email, password);
       if (logged.rol === 'pendiente_aprobacion') navigate('/pendiente');
+      else if (logged.debe_cambiar_password) navigate('/cambiar-password');
       else if (logged.rol === 'operario') navigate('/operario');
       else navigate('/gestion');
     } catch (err) {

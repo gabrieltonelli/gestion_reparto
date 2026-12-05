@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import LoginPage from './pages/LoginPage';
 import OAuthCallbackPage from './pages/OAuthCallbackPage';
 import PendingApprovalPage from './pages/PendingApprovalPage';
+import CambiarPasswordPage from './pages/CambiarPasswordPage';
 import ClienteQRPage from './pages/public/ClienteQRPage';
 
 import GestorLayout from './components/GestorLayout';
@@ -29,11 +30,14 @@ import OperarioMapaPage from './pages/operario/OperarioMapaPage';
 import OperarioPagosPage from './pages/operario/OperarioPagosPage';
 import OperarioReclamosPage from './pages/operario/OperarioReclamosPage';
 
-function ProtectedRoute({ allowedRoles, children }) {
+function ProtectedRoute({ allowedRoles, allowTempPassword = false, children }) {
   const { user, loading } = useAuth();
   if (loading) return <div style={{ padding: 24 }}>Verificando sesión...</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (user.rol === 'pendiente_aprobacion') return <Navigate to="/pendiente" replace />;
+  if (user.debe_cambiar_password && !allowTempPassword) {
+    return <Navigate to="/cambiar-password" replace />;
+  }
   if (allowedRoles && !allowedRoles.includes(user.rol)) {
     return <Navigate to={user.rol === 'operario' ? '/operario' : '/gestion'} replace />;
   }
@@ -45,6 +49,7 @@ function RootRedirect() {
   if (loading) return <div style={{ padding: 24 }}>Cargando Gestión de Entregas...</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (user.rol === 'pendiente_aprobacion') return <Navigate to="/pendiente" replace />;
+  if (user.debe_cambiar_password) return <Navigate to="/cambiar-password" replace />;
   if (user.rol === 'operario') return <Navigate to="/operario" replace />;
   return <Navigate to="/gestion" replace />;
 }
@@ -59,6 +64,14 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/oauth-callback" element={<OAuthCallbackPage />} />
             <Route path="/pendiente" element={<PendingApprovalPage />} />
+            <Route
+              path="/cambiar-password"
+              element={
+                <ProtectedRoute allowTempPassword>
+                  <CambiarPasswordPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/cliente/:qrToken" element={<ClienteQRPage />} />
 
             <Route
