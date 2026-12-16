@@ -8,6 +8,7 @@ const {
 } = require('./coreModels');
 const {
   Cliente,
+  ClienteAsignacion,
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
@@ -30,6 +31,14 @@ Producto.hasMany(PlanPromocion, { foreignKey: 'producto_id', as: 'planes' });
 
 Cliente.belongsTo(PlanPromocion, { foreignKey: 'plan_id', as: 'plan' });
 PlanPromocion.hasMany(Cliente, { foreignKey: 'plan_id', as: 'clientes' });
+
+Cliente.hasMany(ClienteAsignacion, { foreignKey: 'cliente_id', as: 'asignaciones', onDelete: 'CASCADE' });
+ClienteAsignacion.belongsTo(Cliente, { foreignKey: 'cliente_id', as: 'cliente' });
+ClienteAsignacion.belongsTo(PlanPromocion, { foreignKey: 'plan_id', as: 'plan' });
+PlanPromocion.hasMany(ClienteAsignacion, { foreignKey: 'plan_id', as: 'asignaciones' });
+ClienteAsignacion.belongsTo(Producto, { foreignKey: 'producto_id', as: 'producto' });
+Producto.hasMany(ClienteAsignacion, { foreignKey: 'producto_id', as: 'asignaciones' });
+ClienteAsignacion.belongsTo(Usuario, { foreignKey: 'asignado_por_id', as: 'asignadoPor' });
 
 Cliente.belongsTo(PuntoDespacho, { foreignKey: 'punto_despacho_id', as: 'puntoDespacho' });
 PuntoDespacho.hasMany(Cliente, { foreignKey: 'punto_despacho_id', as: 'clientes' });
@@ -119,6 +128,7 @@ module.exports = {
   Producto,
   PlanPromocion,
   Cliente,
+  ClienteAsignacion,
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,

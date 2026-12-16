@@ -24,17 +24,20 @@ La App de Operario está pensada para usarse cómodamente desde cualquier smartp
 
 ---
 
-### 2. Registrar una Entrega, Envases y Pago
+### 2. Registrar una Entrega (y Cobro Opcional o Independiente)
+
+Registrar una **entrega** y registrar un **cobro** son dos eventos independientes: una entrega no obliga a cobrar en el acto (ideal para clientes con abono mensual o cuenta corriente), aunque si el cliente paga en ese momento podés registrarlo opcionalmente o hacerlo aparte con el botón **Cobrar**.
 
 Cuando llegás al domicilio del cliente:
-1. Tocá **"Registrar Entrega / Pago"** en la tarjeta del cliente.
-2. Elegí el resultado de la visita (**Entregado**, **Cliente ausente** o **Reprogramado**).
-3. Indicá el **importe total**, el **monto cobrado** en el momento y la **forma de pago** (Efectivo, Transferencia, Mercado Pago o A Cuenta Corriente).
-4. Si trabajás con envases retornables (como bidones o cajones), cargá cuántos **envases entregaste** y cuántos **envases vacíos devolvió** el cliente.
-5. Agregá **anotaciones** si hace falta (por ejemplo: *"Dejó 2 vacíos en portería"*) y, si querés conformidad, pedile al cliente que realice su **firma digital** con el dedo en el recuadro blanco.
-6. Tocá **"Confirmar Entrega"**. El sistema actualiza automáticamente la agenda, descuenta el stock, actualiza la cuenta corriente y genera un **número de recibo** que podés enviarle al cliente por **WhatsApp**.
+1. Tocá **"Registrar Entrega"** en la tarjeta del cliente.
+2. Elegí el resultado de la visita (**Entregado**, **Cliente ausente** o **Reprogramado**) y el importe de la entrega (podés dejar `0` si es abono prepago).
+3. Si trabajás con envases retornables (como bidones o cajones), cargá cuántos **envases entregaste** y cuántos **envases vacíos devolvió** el cliente.
+4. Agregá **anotaciones** si hace falta (por ejemplo: *"Dejó 2 vacíos en portería"*) y, si querés conformidad, pedile al cliente que realice su **firma digital** con el dedo en el recuadro blanco.
+5. *(Opcional)* Si el cliente también te entrega dinero en esa misma visita, tildá **"Registrar también un cobro en esta visita (opcional)"** para cargar el monto y forma de pago.
+6. Tocá **"Confirmar Entrega"**. El sistema actualiza la agenda, descuenta el stock, actualiza la cuenta corriente y genera un **número de recibo** que podés enviarle al cliente por **WhatsApp**.
+7. Si cobrás en otro momento o querés registrar solo el pago, tocá el botón **"Cobrar"** de la tarjeta del cliente (o usá la pestaña inferior **Cobros**).
 
-![Modal de registro de entrega y cobro en celular](screenshots/operario-mobile-entrega.png)
+![Modal de registro de entrega en celular](screenshots/operario-mobile-entrega.png)
 
 ---
 

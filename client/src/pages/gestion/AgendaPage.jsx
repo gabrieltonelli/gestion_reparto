@@ -169,7 +169,13 @@ export default function AgendaPage() {
                           {ent.estado}
                         </span>
                       </td>
-                      <td>${Number(ent.monto_cobrado || 0).toLocaleString('es-AR')}</td>
+                      <td>
+                        {Number(ent.monto_cobrado || 0) > 0 ? (
+                          <strong>${Number(ent.monto_cobrado).toLocaleString('es-AR')}</strong>
+                        ) : (
+                          <span style={{ color: 'var(--text-soft)', fontSize: '0.8rem' }}>Sin cobro</span>
+                        )}
+                      </td>
                       <td>
                         {ent.numero_recibo && <div style={{ fontSize: '0.76rem', fontWeight: 700 }}>{ent.numero_recibo}</div>}
                         {ent.anotaciones || '-'}

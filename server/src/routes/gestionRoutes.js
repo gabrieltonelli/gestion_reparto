@@ -10,6 +10,7 @@ const {
   Producto,
   PlanPromocion,
   Cliente,
+  ClienteAsignacion,
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
@@ -20,7 +21,57 @@ const {
 const { requireAuth, requireRole, serializeSafeUser } = require('../middlewares/auth');
 const { optimizeStops } = require('../services/routeOptimizer');
 const { generateTempPassword, syncSupabasePassword } = require('../services/passwordService');
+const { evaluateAssignment, serializeClienteWithAssignments } = require('../services/asignacionService');
 const emailService = require('../services/emailService');
+
+const ASIGNACIONES_INCLUDE = {
+  model: ClienteAsignacion,
+  as: 'asignaciones',
+  include: [
+    {
+      model: PlanPromocion,
+      as: 'plan',
+      attributes: [
+        'id',
+        'nombre',
+        'tipo',
+        'precio',
+        'vigente_desde',
+        'vigente_hasta',
+        'cantidad_incluida',
+        'producto_id',
+        'activo',
+      ],
+      include: [
+        {
+          model: Producto,
+          as: 'producto',
+          attributes: ['id', 'nombre', 'sku', 'precio_unitario', 'unidad_medida', 'activo'],
+        },
+      ],
+    },
+    {
+      model: Producto,
+      as: 'producto',
+      attributes: ['id', 'nombre', 'sku', 'precio_unitario', 'unidad_medida', 'activo'],
+    },
+    {
+      model: Usuario,
+      as: 'asignadoPor',
+      attributes: ['id', 'nombre_completo', 'email'],
+    },
+  ],
+};
+
+function normalizeOptionalIsoDate(val, fieldName) {
+  if (val === undefined) return undefined;
+  if (val === null || val === '') return null;
+  const trimmed = String(val).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw new Error(`El campo ${fieldName} debe tener formato AAAA-MM-DD.`);
+  }
+  return trimmed;
+}
 
 const router = express.Router();
 router.use(requireAuth, requireRole('sysadmin', 'administrador'));
@@ -478,10 +529,11 @@ router.get('/clientes', async (req, res) => {
     include: [
       { model: PlanPromocion, as: 'plan', attributes: ['id', 'nombre', 'tipo'] },
       { model: PuntoDespacho, as: 'puntoDespacho', attributes: ['id', 'nombre'] },
+      ASIGNACIONES_INCLUDE,
     ],
     order: [['codigo_cliente', 'ASC']],
   });
-  return res.json({ clientes });
+  return res.json({ clientes: clientes.map((c) => serializeClienteWithAssignments(c)) });
 });
 
 router.post('/clientes', async (req, res) => {
@@ -490,7 +542,7 @@ router.post('/clientes', async (req, res) => {
     const codigo = req.body.codigo_cliente || `CLI-${String(count + 1).padStart(3, '0')}`;
     const qrToken = `qr-${crypto.randomUUID().slice(0, 12)}`;
     const created = await withAudit({ ...req, actionDesc: `Alta cliente ${req.body.nombre_completo}` }, async (transaction) => {
-      return Cliente.create(
+      const cli = await Cliente.create(
         {
           ...req.body,
           codigo_cliente: codigo,
@@ -500,8 +552,171 @@ router.post('/clientes', async (req, res) => {
         },
         { transaction }
       );
+      if (cli.plan_id) {
+        await ClienteAsignacion.create(
+          {
+            cliente_id: cli.id,
+            tipo: 'plan',
+            plan_id: cli.plan_id,
+            cantidad: 1,
+            asignado_at: new Date(),
+            asignado_por_id: req.user.id,
+            activo: true,
+            notas: 'Asignación inicial al crear cliente',
+          },
+          { transaction }
+        );
+      }
+      return cli;
     });
     return res.status(201).json({ cliente: created });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// ASIGNACIONES DE PLANES Y PRODUCTOS POR CLIENTE (MULTIPLES / REPETIBLES)
+// =============================================================================
+router.get('/clientes/:id/asignaciones', async (req, res) => {
+  try {
+    const cliente = await Cliente.findByPk(req.params.id, {
+      attributes: ['id', 'codigo_cliente', 'nombre_completo', 'plan_id'],
+    });
+    if (!cliente) return res.status(404).json({ error: 'Cliente no encontrado.' });
+
+    const rows = await ClienteAsignacion.findAll({
+      where: { cliente_id: cliente.id },
+      include: ASIGNACIONES_INCLUDE.include,
+      order: [
+        ['asignado_at', 'DESC'],
+        ['created_at', 'DESC'],
+      ],
+    });
+    return res.json({
+      cliente,
+      asignaciones: rows.map((a) => evaluateAssignment(a)),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/clientes/:id/asignaciones', async (req, res) => {
+  try {
+    const cliente = await Cliente.findByPk(req.params.id);
+    if (!cliente) return res.status(404).json({ error: 'Cliente no encontrado.' });
+
+    const { tipo, plan_id, producto_id, cantidad = 1, activo = true, notas } = req.body;
+    if (!['plan', 'producto'].includes(tipo)) {
+      return res.status(400).json({ error: 'El tipo de asignación debe ser "plan" o "producto".' });
+    }
+
+    const numericQty = Math.max(1, parseInt(cantidad, 10) || 1);
+    const pausadoHasta = normalizeOptionalIsoDate(req.body.pausado_hasta, 'pausado_hasta') ?? null;
+    const fechaVenc = normalizeOptionalIsoDate(req.body.fecha_vencimiento, 'fecha_vencimiento') ?? null;
+
+    let targetDesc = '';
+    if (tipo === 'plan') {
+      if (!plan_id) return res.status(400).json({ error: 'Debe seleccionar un plan o promoción.' });
+      const plan = await PlanPromocion.findByPk(plan_id);
+      if (!plan) return res.status(404).json({ error: 'Plan o promoción no encontrado.' });
+      targetDesc = `plan "${plan.nombre}"`;
+    } else {
+      if (!producto_id) return res.status(400).json({ error: 'Debe seleccionar un producto.' });
+      const prod = await Producto.findByPk(producto_id);
+      if (!prod) return res.status(404).json({ error: 'Producto no encontrado.' });
+      targetDesc = `producto "${prod.nombre}"`;
+    }
+
+    const created = await withAudit(
+      {
+        ...req,
+        actionDesc: `Asignación de ${targetDesc} x${numericQty} a cliente ${cliente.nombre_completo}`,
+      },
+      async (transaction) => {
+        return ClienteAsignacion.create(
+          {
+            cliente_id: cliente.id,
+            tipo,
+            plan_id: tipo === 'plan' ? plan_id : null,
+            producto_id: tipo === 'producto' ? producto_id : null,
+            cantidad: numericQty,
+            asignado_at: new Date(),
+            asignado_por_id: req.user.id,
+            pausado_hasta: pausadoHasta,
+            fecha_vencimiento: fechaVenc,
+            activo: Boolean(activo),
+            notas: notas ? String(notas).trim() : null,
+          },
+          { transaction }
+        );
+      }
+    );
+
+    const reloaded = await ClienteAsignacion.findByPk(created.id, {
+      include: ASIGNACIONES_INCLUDE.include,
+    });
+    return res.status(201).json({ asignacion: evaluateAssignment(reloaded) });
+  } catch (err) {
+    return res.status(err.message?.includes('AAAA-MM-DD') ? 400 : 500).json({ error: err.message });
+  }
+});
+
+router.put('/clientes/:id/asignaciones/:asigId', async (req, res) => {
+  try {
+    const asig = await ClienteAsignacion.findOne({
+      where: { id: req.params.asigId, cliente_id: req.params.id },
+    });
+    if (!asig) return res.status(404).json({ error: 'Asignación no encontrada.' });
+
+    const fields = {};
+    if (req.body.cantidad !== undefined) {
+      fields.cantidad = Math.max(1, parseInt(req.body.cantidad, 10) || 1);
+    }
+    if (req.body.pausado_hasta !== undefined) {
+      fields.pausado_hasta = normalizeOptionalIsoDate(req.body.pausado_hasta, 'pausado_hasta');
+    }
+    if (req.body.fecha_vencimiento !== undefined) {
+      fields.fecha_vencimiento = normalizeOptionalIsoDate(req.body.fecha_vencimiento, 'fecha_vencimiento');
+    }
+    if (req.body.activo !== undefined) {
+      fields.activo = Boolean(req.body.activo);
+    }
+    if (req.body.notas !== undefined) {
+      fields.notas = req.body.notas ? String(req.body.notas).trim() : null;
+    }
+
+    await withAudit(
+      { ...req, actionDesc: `Actualización de asignación ${asig.id} para cliente ${req.params.id}` },
+      async (transaction) => {
+        await asig.update(fields, { transaction });
+      }
+    );
+
+    const reloaded = await ClienteAsignacion.findByPk(asig.id, {
+      include: ASIGNACIONES_INCLUDE.include,
+    });
+    return res.json({ asignacion: evaluateAssignment(reloaded) });
+  } catch (err) {
+    return res.status(err.message?.includes('AAAA-MM-DD') ? 400 : 500).json({ error: err.message });
+  }
+});
+
+router.delete('/clientes/:id/asignaciones/:asigId', async (req, res) => {
+  try {
+    const asig = await ClienteAsignacion.findOne({
+      where: { id: req.params.asigId, cliente_id: req.params.id },
+    });
+    if (!asig) return res.status(404).json({ error: 'Asignación no encontrada.' });
+
+    await withAudit(
+      { ...req, actionDesc: `Eliminación de asignación ${asig.id} del cliente ${req.params.id}` },
+      async (transaction) => {
+        await asig.destroy({ transaction });
+      }
+    );
+    return res.json({ message: 'Asignación eliminada.' });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -733,7 +948,20 @@ router.post('/agenda/generar', async (req, res) => {
 
     const recorrido = await Recorrido.findByPk(recorrido_id, {
       include: [
-        { model: RecorridoCliente, as: 'paradas', include: [{ model: Cliente, as: 'cliente', include: [{ model: PlanPromocion, as: 'plan', include: [{ model: Producto, as: 'producto' }] }] }] },
+        {
+          model: RecorridoCliente,
+          as: 'paradas',
+          include: [
+            {
+              model: Cliente,
+              as: 'cliente',
+              include: [
+                { model: PlanPromocion, as: 'plan', include: [{ model: Producto, as: 'producto' }] },
+                ASIGNACIONES_INCLUDE,
+              ],
+            },
+          ],
+        },
       ],
     });
     if (!recorrido) return res.status(404).json({ error: 'Recorrido no encontrado.' });
@@ -757,8 +985,72 @@ router.post('/agenda/generar', async (req, res) => {
 
         const paradasOrdenadas = [...(recorrido.paradas || [])].sort((a, b) => a.orden - b.orden);
         for (const p of paradasOrdenadas) {
-          const prod = p.cliente?.plan?.producto;
-          const precio = prod ? Number(prod.precio_unitario || 4500) : 4500;
+          const clienteAsigs = p.cliente?.asignaciones || [];
+          let detalleItems = [];
+          let montoTotal = 0;
+          let notaParada = p.notas_parada || null;
+
+          if (clienteAsigs.length > 0) {
+            const activas = clienteAsigs.filter(
+              (a) => evaluateAssignment(a, fecha).estado_efectivo === 'activo'
+            );
+
+            for (const asig of activas) {
+              const cantAsig = Math.max(1, Number(asig.cantidad || 1));
+              if (asig.tipo === 'plan' && asig.plan) {
+                const plan = asig.plan;
+                const prod = plan.producto;
+                if (prod) {
+                  const qty = cantAsig * Math.max(1, Number(plan.cantidad_incluida || 1));
+                  const unitPrice = Number(prod.precio_unitario || 0);
+                  detalleItems.push({
+                    producto_id: prod.id,
+                    nombre: `${prod.nombre} (${plan.nombre})`,
+                    cantidad: qty,
+                    precio_unitario: unitPrice,
+                    origen: 'plan',
+                    asignacion_id: asig.id,
+                  });
+                } else {
+                  detalleItems.push({
+                    producto_id: null,
+                    nombre: plan.nombre,
+                    cantidad: cantAsig,
+                    precio_unitario: Number(plan.precio || 0),
+                    origen: 'plan',
+                    asignacion_id: asig.id,
+                  });
+                }
+              } else if (asig.tipo === 'producto' && asig.producto) {
+                const prod = asig.producto;
+                detalleItems.push({
+                  producto_id: prod.id,
+                  nombre: prod.nombre,
+                  cantidad: cantAsig,
+                  precio_unitario: Number(prod.precio_unitario || 0),
+                  origen: 'producto',
+                  asignacion_id: asig.id,
+                });
+              }
+            }
+
+            montoTotal =
+              Math.round(
+                detalleItems.reduce((acc, it) => acc + Number(it.cantidad) * Number(it.precio_unitario), 0) * 100
+              ) / 100;
+
+            if (detalleItems.length === 0 && !notaParada) {
+              notaParada = 'Sin planes ni productos activos para la fecha (pausados o vencidos)';
+            }
+          } else {
+            const prod = p.cliente?.plan?.producto;
+            const precio = prod ? Number(prod.precio_unitario || 4500) : 4500;
+            detalleItems = prod
+              ? [{ producto_id: prod.id, nombre: prod.nombre, cantidad: 1, precio_unitario: precio }]
+              : [];
+            montoTotal = precio;
+          }
+
           await Entrega.create(
             {
               agenda_id: agenda.id,
@@ -766,10 +1058,10 @@ router.post('/agenda/generar', async (req, res) => {
               operario_id: operario_id || null,
               orden: p.orden,
               estado: 'pendiente',
-              detalle_items: prod ? [{ producto_id: prod.id, nombre: prod.nombre, cantidad: 1, precio_unitario: precio }] : [],
-              monto_total: precio,
+              detalle_items: detalleItems,
+              monto_total: montoTotal,
               monto_cobrado: 0,
-              anotaciones: p.notas_parada || null,
+              anotaciones: notaParada,
             },
             { transaction }
           );

@@ -1,4 +1,5 @@
 const express = require('express');
+const { Op } = require('sequelize');
 const { withAudit } = require('../config/sequelize');
 const {
   AgendaReparto,
@@ -6,13 +7,15 @@ const {
   Recorrido,
   Usuario,
   RendicionDiaria,
+  MovimientoCuentaCorriente,
 } = require('../models');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('sysadmin', 'administrador'));
 
-function summarizeAgendaTotales(entregas = []) {
+function summarizeAgendaTotales(agenda, pagosRelacionados = []) {
+  const entregas = agenda.entregas || [];
   let efectivoEsperado = 0;
   let transferenciasTotal = 0;
   let mercadopagoTotal = 0;
@@ -21,22 +24,32 @@ function summarizeAgendaTotales(entregas = []) {
   let envasesDevueltos = 0;
   let entregasCompletadas = 0;
 
+  const entregaIds = new Set(entregas.map((e) => e.id));
+
   for (const ent of entregas) {
     if (ent.estado === 'entregado') {
       entregasCompletadas++;
       const cobrado = Number(ent.monto_cobrado || 0);
       const total = Number(ent.monto_total || 0);
-      const fp = ent.forma_pago || 'efectivo';
-      if (fp === 'efectivo') efectivoEsperado += cobrado;
-      else if (fp === 'transferencia') transferenciasTotal += cobrado;
-      else if (fp === 'mercadopago') mercadopagoTotal += cobrado;
-      else if (fp === 'cuenta_corriente') cuentaCorrienteTotal += Math.max(0, total - cobrado);
-      if (fp !== 'cuenta_corriente' && total > cobrado) {
-        cuentaCorrienteTotal += total - cobrado;
-      }
+      cuentaCorrienteTotal += Math.max(0, total - cobrado);
       envasesEntregados += Number(ent.envases_entregados || 0);
       envasesDevueltos += Number(ent.envases_devueltos || 0);
     }
+  }
+
+  for (const pago of pagosRelacionados) {
+    const pertenecePorEntrega = pago.entrega_id && entregaIds.has(pago.entrega_id);
+    const pagoFecha = pago.fecha_movimiento ? new Date(pago.fecha_movimiento).toISOString().slice(0, 10) : null;
+    const pertenecePorOperarioDia =
+      !pago.entrega_id && agenda.operario_id && pago.registrado_por_id === agenda.operario_id && pagoFecha === agenda.fecha;
+
+    if (!pertenecePorEntrega && !pertenecePorOperarioDia) continue;
+
+    const monto = Number(pago.monto || 0);
+    const fp = pago.forma_pago || 'efectivo';
+    if (fp === 'efectivo') efectivoEsperado += monto;
+    else if (fp === 'transferencia') transferenciasTotal += monto;
+    else if (fp === 'mercadopago') mercadopagoTotal += monto;
   }
 
   return {
@@ -72,8 +85,16 @@ router.get('/', async (req, res) => {
       limit: 30,
     });
 
+    const minDate = agendas.length > 0 ? agendas[agendas.length - 1].fecha : new Date().toISOString().slice(0, 10);
+    const pagos = await MovimientoCuentaCorriente.findAll({
+      where: {
+        tipo: 'pago',
+        fecha_movimiento: { [Op.gte]: new Date(`${minDate}T00:00:00.000Z`) },
+      },
+    });
+
     const items = agendas.map((ag) => {
-      const resumen = summarizeAgendaTotales(ag.entregas || []);
+      const resumen = summarizeAgendaTotales(ag, pagos);
       return {
         agenda_id: ag.id,
         fecha: ag.fecha,
@@ -111,7 +132,16 @@ router.post('/cerrar', async (req, res) => {
       return res.status(404).json({ error: 'Agenda no encontrada.' });
     }
 
-    const resumen = summarizeAgendaTotales(agenda.entregas || []);
+    const pagos = await MovimientoCuentaCorriente.findAll({
+      where: {
+        tipo: 'pago',
+        fecha_movimiento: {
+          [Op.between]: [new Date(`${agenda.fecha}T00:00:00.000Z`), new Date(`${agenda.fecha}T23:59:59.999Z`)],
+        },
+      },
+    });
+
+    const resumen = summarizeAgendaTotales(agenda, pagos);
     const diferencia = Math.round((rendidoNum - resumen.efectivo_esperado) * 100) / 100;
     const estadoRendicion = Math.abs(diferencia) < 0.01 ? 'rendida' : 'observada';
 

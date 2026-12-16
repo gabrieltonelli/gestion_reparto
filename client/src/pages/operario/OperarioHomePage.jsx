@@ -12,6 +12,7 @@ import {
   WifiOff,
   RefreshCw,
   Search,
+  Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { subscribeToWebPush } from '../../utils/pushClient';
@@ -41,17 +42,29 @@ export default function OperarioHomePage() {
   const [gpsStatus, setGpsStatus] = useState('Listo');
   const [searchStop, setSearchStop] = useState('');
   const [deliveryModal, setDeliveryModal] = useState(null);
+  const [paymentModal, setPaymentModal] = useState(null);
   const [receiptInfo, setReceiptInfo] = useState(null);
   const [pendingOfflineCount, setPendingOfflineCount] = useState(() => getQueuedOps().length);
+
   const [form, setForm] = useState({
     estado: 'entregado',
     monto_total: 0,
-    monto_cobrado: 0,
-    forma_pago: 'efectivo',
     envases_entregados: 1,
     envases_devueltos: 1,
     anotaciones: '',
     firma_cliente_dataurl: '',
+    registrar_cobro: false,
+    monto_cobrado: 0,
+    forma_pago: 'efectivo',
+    comprobante_ref: '',
+    anotaciones_cobro: '',
+  });
+
+  const [payForm, setPayForm] = useState({
+    monto: '',
+    forma_pago: 'efectivo',
+    comprobante_ref: '',
+    anotaciones: '',
   });
 
   const loadJornada = useCallback(async () => {
@@ -119,29 +132,51 @@ export default function OperarioHomePage() {
 
   const openDelivery = (entrega) => {
     setDeliveryModal(entrega);
+    const importe = Number(entrega.monto_total || 4500);
     setForm({
       estado: 'entregado',
-      monto_total: Number(entrega.monto_total || 4500),
-      monto_cobrado: Number(entrega.monto_total || 4500),
-      forma_pago: 'efectivo',
+      monto_total: importe,
       envases_entregados: 1,
       envases_devueltos: 1,
       anotaciones: entrega.anotaciones || '',
       firma_cliente_dataurl: '',
+      registrar_cobro: false,
+      monto_cobrado: importe,
+      forma_pago: 'efectivo',
+      comprobante_ref: '',
+      anotaciones_cobro: '',
+    });
+  };
+
+  const openPayment = (cliente) => {
+    setPaymentModal(cliente);
+    setPayForm({
+      monto: Number(cliente?.saldo_cuenta_corriente) > 0 ? String(Number(cliente.saldo_cuenta_corriente)) : '',
+      forma_pago: 'efectivo',
+      comprobante_ref: '',
+      anotaciones: '',
     });
   };
 
   const submitDelivery = async (e) => {
     e.preventDefault();
     if (!deliveryModal) return;
+
+    const cobroActivo = Boolean(form.registrar_cobro) && form.estado === 'entregado';
     const payload = {
-      ...form,
-      monto_total: Number(form.monto_total),
-      monto_cobrado: Number(form.monto_cobrado),
-      envases_entregados: Number(form.envases_entregados),
-      envases_devueltos: Number(form.envases_devueltos),
+      estado: form.estado,
+      monto_total: Number(form.monto_total || 0),
+      envases_entregados: Number(form.envases_entregados || 0),
+      envases_devueltos: Number(form.envases_devueltos || 0),
+      anotaciones: form.anotaciones,
+      firma_cliente_dataurl: form.firma_cliente_dataurl,
       lat_entrega: myPos.lat,
       lng_entrega: myPos.lng,
+      registrar_cobro: cobroActivo,
+      monto_cobrado: cobroActivo ? Number(form.monto_cobrado || 0) : 0,
+      forma_pago: cobroActivo ? form.forma_pago : null,
+      comprobante_ref: cobroActivo ? form.comprobante_ref : null,
+      anotaciones_cobro: cobroActivo ? form.anotaciones_cobro : null,
     };
 
     try {
@@ -150,9 +185,11 @@ export default function OperarioHomePage() {
         body: JSON.stringify(payload),
       });
       setReceiptInfo({
+        tipo: 'entrega',
         cliente: deliveryModal.cliente,
         numero_recibo: res.entrega?.numero_recibo,
-        monto_cobrado: payload.monto_cobrado,
+        cobro_registrado: Boolean(res.cobro_registrado),
+        monto_cobrado: res.monto_cobrado || 0,
         forma_pago: payload.forma_pago,
         estado: payload.estado,
       });
@@ -168,6 +205,48 @@ export default function OperarioHomePage() {
         setPendingOfflineCount(count);
         setDeliveryModal(null);
         setGpsStatus('Sin conexión: entrega guardada en cola offline para sincronizar.');
+      } else {
+        setGpsStatus(err.message);
+      }
+    }
+  };
+
+  const submitPayment = async (e) => {
+    e.preventDefault();
+    if (!paymentModal) return;
+    const payload = {
+      cliente_id: paymentModal.id,
+      monto: Number(payForm.monto),
+      forma_pago: payForm.forma_pago,
+      comprobante_ref: payForm.comprobante_ref,
+      anotaciones: payForm.anotaciones || 'Cobro independiente en recorrido',
+    };
+
+    try {
+      const res = await apiFetch('/operario/pagos', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setReceiptInfo({
+        tipo: 'pago',
+        cliente: paymentModal,
+        cobro_registrado: true,
+        monto_cobrado: payload.monto,
+        forma_pago: payload.forma_pago,
+        nuevoSaldo: res.nuevoSaldo,
+      });
+      setPaymentModal(null);
+      loadJornada();
+    } catch (err) {
+      if (!err.status || err.status >= 500) {
+        const count = enqueueOp({
+          path: '/operario/pagos',
+          method: 'POST',
+          body: payload,
+        });
+        setPendingOfflineCount(count);
+        setPaymentModal(null);
+        setGpsStatus('Sin conexión: cobro guardado en cola offline para sincronizar.');
       } else {
         setGpsStatus(err.message);
       }
@@ -197,18 +276,29 @@ export default function OperarioHomePage() {
       {receiptInfo && (
         <div className="ge-card" style={{ borderColor: 'var(--success)', display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong>Comprobante generado: {receiptInfo.numero_recibo || 'Registrado'}</strong>
+            <strong>
+              {receiptInfo.tipo === 'pago'
+                ? 'Cobro registrado correctamente'
+                : `Comprobante generado: ${receiptInfo.numero_recibo || 'Registrado'}`}
+            </strong>
             <button type="button" className="ge-btn ge-btn-sm" onClick={() => setReceiptInfo(null)}>
               <X size={14} />
             </button>
           </div>
           <div style={{ fontSize: '0.85rem' }}>
-            {receiptInfo.cliente?.nombre_completo} · Cobrado: ${Number(receiptInfo.monto_cobrado).toLocaleString('es-AR')} ({receiptInfo.forma_pago})
+            {receiptInfo.cliente?.nombre_completo} ·{' '}
+            {receiptInfo.cobro_registrado
+              ? `Cobro registrado: $${Number(receiptInfo.monto_cobrado).toLocaleString('es-AR')} (${receiptInfo.forma_pago})`
+              : 'Entrega registrada sin cobro'}
           </div>
           {cleanPhoneForWa(receiptInfo.cliente?.telefono) && (
             <a
               href={`https://wa.me/${cleanPhoneForWa(receiptInfo.cliente.telefono)}?text=${encodeURIComponent(
-                `Hola ${receiptInfo.cliente.nombre_completo}, confirmamos tu entrega (${receiptInfo.numero_recibo || ''}) por $${receiptInfo.monto_cobrado} (${receiptInfo.forma_pago}). ¡Gracias!`
+                receiptInfo.tipo === 'pago'
+                  ? `Hola ${receiptInfo.cliente.nombre_completo}, confirmamos la recepción de tu pago por $${receiptInfo.monto_cobrado} (${receiptInfo.forma_pago}). ¡Gracias!`
+                  : receiptInfo.cobro_registrado
+                  ? `Hola ${receiptInfo.cliente.nombre_completo}, confirmamos tu entrega (${receiptInfo.numero_recibo || ''}) y cobro por $${receiptInfo.monto_cobrado} (${receiptInfo.forma_pago}). ¡Gracias!`
+                  : `Hola ${receiptInfo.cliente.nombre_completo}, confirmamos tu entrega (${receiptInfo.numero_recibo || ''}). ¡Gracias!`
               )}`}
               target="_blank"
               rel="noreferrer"
@@ -354,8 +444,13 @@ export default function OperarioHomePage() {
                         </a>
                       )}
                       <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => openDelivery(ent)}>
-                        <CheckCircle2 size={14} /> {ent.estado === 'entregado' ? 'Editar Registro' : 'Registrar Entrega / Pago'}
+                        <CheckCircle2 size={14} /> {ent.estado === 'entregado' ? 'Editar Entrega' : 'Registrar Entrega'}
                       </button>
+                      {ent.cliente && (
+                        <button type="button" className="ge-btn ge-btn-sm" onClick={() => openPayment(ent.cliente)}>
+                          <Wallet size={14} /> Cobrar
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -365,8 +460,9 @@ export default function OperarioHomePage() {
         })
       )}
 
+      {/* Modal de Registro de Entrega (Cobro estrictamente opcional) */}
       {deliveryModal && (
-        <div className="ge-modal-backdrop">
+        <div className="ge-modal-backdrop" role="dialog" aria-modal="true" aria-label="Registrar entrega">
           <div className="ge-modal" style={{ maxWidth: 460 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
               <h3 style={{ margin: 0 }}>Entrega · {deliveryModal.cliente?.nombre_completo}</h3>
@@ -384,39 +480,26 @@ export default function OperarioHomePage() {
                   <option value="reprogramado">Reprogramado</option>
                 </select>
               </div>
+              <div>
+                <label className="ge-label">Importe de la entrega ($) (0 si es abono prepago)</label>
+                <input type="number" min="0" className="ge-input" value={form.monto_total} onChange={(e) => setForm({ ...form, monto_total: e.target.value })} />
+              </div>
               <div className="ge-grid-2" style={{ gap: 8 }}>
                 <div>
-                  <label className="ge-label">Importe total ($)</label>
-                  <input type="number" className="ge-input" value={form.monto_total} onChange={(e) => setForm({ ...form, monto_total: e.target.value })} />
-                </div>
-                <div>
-                  <label className="ge-label">Monto cobrado ($)</label>
-                  <input type="number" className="ge-input" value={form.monto_cobrado} onChange={(e) => setForm({ ...form, monto_cobrado: e.target.value })} />
-                </div>
-                <div>
                   <label className="ge-label">Envases entregados</label>
-                  <input type="number" className="ge-input" value={form.envases_entregados} onChange={(e) => setForm({ ...form, envases_entregados: e.target.value })} />
+                  <input type="number" min="0" className="ge-input" value={form.envases_entregados} onChange={(e) => setForm({ ...form, envases_entregados: e.target.value })} />
                 </div>
                 <div>
                   <label className="ge-label">Envases devueltos</label>
-                  <input type="number" className="ge-input" value={form.envases_devueltos} onChange={(e) => setForm({ ...form, envases_devueltos: e.target.value })} />
+                  <input type="number" min="0" className="ge-input" value={form.envases_devueltos} onChange={(e) => setForm({ ...form, envases_devueltos: e.target.value })} />
                 </div>
               </div>
               <div>
-                <label className="ge-label">Forma de pago</label>
-                <select className="ge-select" value={form.forma_pago} onChange={(e) => setForm({ ...form, forma_pago: e.target.value })}>
-                  <option value="efectivo">Efectivo</option>
-                  <option value="transferencia">Transferencia</option>
-                  <option value="mercadopago">Mercado Pago</option>
-                  <option value="cuenta_corriente">A Cuenta Corriente (Fiado)</option>
-                </select>
-              </div>
-              <div>
-                <label className="ge-label">Anotaciones</label>
+                <label className="ge-label">Anotaciones de entrega</label>
                 <textarea
                   className="ge-textarea"
                   rows={2}
-                  placeholder="Ej: Dejó 2 envases vacíos, pagó con transferencia..."
+                  placeholder="Ej: Dejó 2 envases vacíos en portería..."
                   value={form.anotaciones}
                   onChange={(e) => setForm({ ...form, anotaciones: e.target.value })}
                 />
@@ -424,12 +507,127 @@ export default function OperarioHomePage() {
 
               <SignaturePad onChange={(dataUrl) => setForm((prev) => ({ ...prev, firma_cliente_dataurl: dataUrl }))} />
 
+              {form.estado === 'entregado' && (
+                <div style={{ padding: 10, borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-subtle)', display: 'grid', gap: 8 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem', fontWeight: 600, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={form.registrar_cobro}
+                      onChange={(e) => setForm({ ...form, registrar_cobro: e.target.checked })}
+                    />
+                    Registrar también un cobro en esta visita (opcional)
+                  </label>
+
+                  {form.registrar_cobro && (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <div className="ge-grid-2" style={{ gap: 8 }}>
+                        <div>
+                          <label className="ge-label">Monto cobrado ($)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="0.01"
+                            required
+                            className="ge-input"
+                            value={form.monto_cobrado}
+                            onChange={(e) => setForm({ ...form, monto_cobrado: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="ge-label">Forma de pago</label>
+                          <select className="ge-select" value={form.forma_pago} onChange={(e) => setForm({ ...form, forma_pago: e.target.value })}>
+                            <option value="efectivo">Efectivo</option>
+                            <option value="transferencia">Transferencia</option>
+                            <option value="mercadopago">Mercado Pago</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="ge-label">Comprobante / Notas del cobro (opcional)</label>
+                        <input
+                          className="ge-input"
+                          placeholder="Ej: Nro transferencia o detalle"
+                          value={form.anotaciones_cobro}
+                          onChange={(e) => setForm({ ...form, anotaciones_cobro: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="ge-btn" onClick={() => setDeliveryModal(null)}>
                   Cancelar
                 </button>
                 <button type="submit" className="ge-btn ge-btn-success">
                   Confirmar Entrega
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Cobro Independiente */}
+      {paymentModal && (
+        <div className="ge-modal-backdrop" role="dialog" aria-modal="true" aria-label="Registrar cobro independiente">
+          <div className="ge-modal" style={{ maxWidth: 440 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>Cobro · {paymentModal.nombre_completo}</h3>
+              <button type="button" className="ge-btn ge-btn-sm" onClick={() => setPaymentModal(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ marginTop: 0, fontSize: '0.84rem', color: 'var(--text-soft)' }}>
+              Saldo actual en cuenta corriente: <strong>${Number(paymentModal.saldo_cuenta_corriente || 0).toLocaleString('es-AR')}</strong>
+            </p>
+            <form onSubmit={submitPayment} style={{ display: 'grid', gap: 10 }}>
+              <div>
+                <label className="ge-label">Monto cobrado ($)</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  required
+                  className="ge-input"
+                  value={payForm.monto}
+                  onChange={(e) => setPayForm({ ...payForm, monto: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="ge-label">Forma de pago</label>
+                <select className="ge-select" value={payForm.forma_pago} onChange={(e) => setPayForm({ ...payForm, forma_pago: e.target.value })}>
+                  <option value="efectivo">Efectivo</option>
+                  <option value="transferencia">Transferencia</option>
+                  <option value="mercadopago">Mercado Pago / QR</option>
+                </select>
+              </div>
+              <div>
+                <label className="ge-label">Comprobante / Referencia (opcional)</label>
+                <input
+                  className="ge-input"
+                  placeholder="Nro de operación"
+                  value={payForm.comprobante_ref}
+                  onChange={(e) => setPayForm({ ...payForm, comprobante_ref: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="ge-label">Anotaciones</label>
+                <textarea
+                  className="ge-textarea"
+                  rows={2}
+                  placeholder="Detalle del cobro..."
+                  value={payForm.anotaciones}
+                  onChange={(e) => setPayForm({ ...payForm, anotaciones: e.target.value })}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="ge-btn" onClick={() => setPaymentModal(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="ge-btn ge-btn-primary">
+                  <Wallet size={15} /> Guardar Cobro
                 </button>
               </div>
             </form>

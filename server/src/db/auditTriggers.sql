@@ -82,6 +82,7 @@ DECLARE
         'productos',
         'planes_promociones',
         'clientes',
+        'cliente_asignaciones',
         'recorridos',
         'recorrido_operarios',
         'recorrido_clientes',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -17,13 +17,13 @@ import {
   Moon,
   LogOut,
   Menu,
-  X,
   Bell,
   MessageSquarePlus,
   Truck,
   Calculator,
   PanelLeftClose,
-  PanelLeftOpen,
+  KeyRound,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -46,27 +46,43 @@ const NAV_ITEMS = [
   { to: '/gestion/configuracion', label: 'Configuración', icon: Settings },
 ];
 
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export default function GestorLayout() {
   const { user, empresa, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('ge_sidebar_collapsed') === 'true');
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [pushStatus, setPushStatus] = useState('');
+  const userMenuRef = useRef(null);
 
   useEffect(() => {
-    localStorage.setItem('ge_sidebar_collapsed', String(collapsed));
-  }, [collapsed]);
-
-  useEffect(() => {
-    if (!sidebarOpen) return;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setSidebarOpen(false);
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        setUserMenuOpen(false);
+      }
+    };
+    const onClickOutside = (e) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidebarOpen]);
+    window.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onClickOutside);
+    };
+  }, []);
 
   const handleEnablePush = async () => {
     try {
@@ -79,18 +95,18 @@ export default function GestorLayout() {
 
   return (
     <div className="ge-shell">
-      {sidebarOpen && (
+      {drawerOpen && (
         <div
           className="ge-drawer-backdrop"
           aria-hidden="true"
-          onClick={() => setSidebarOpen(false)}
+          onClick={() => setDrawerOpen(false)}
         />
       )}
 
-      <aside className={`ge-sidebar ${sidebarOpen ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+      <aside className={`ge-sidebar ${drawerOpen ? 'open' : ''}`} aria-label="Menú lateral">
         <div className="ge-brand">
           <div className="ge-brand-badge">{import.meta.env.VITE_APP_EXTRA_SHORT || 'GE'}</div>
-          <div className="ge-brand-text" style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 800, fontSize: '0.95rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}
             </div>
@@ -100,11 +116,12 @@ export default function GestorLayout() {
           </div>
           <button
             type="button"
-            className="ge-btn ge-btn-sm ge-mobile-only"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Cerrar menú"
+            className="ge-drawer-close-btn"
+            onClick={() => setDrawerOpen(false)}
+            aria-label="Cerrar menú lateral"
+            title="Colapsar menú"
           >
-            <X size={16} />
+            <PanelLeftClose size={18} />
           </button>
         </div>
 
@@ -116,67 +133,45 @@ export default function GestorLayout() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                title={item.label}
                 className={({ isActive }) => `ge-nav-link ${isActive ? 'active' : ''}`}
-                onClick={() => setSidebarOpen(false)}
+                onClick={() => setDrawerOpen(false)}
               >
                 <Icon size={18} style={{ flexShrink: 0 }} />
-                <span className="ge-nav-label">{item.label}</span>
+                <span>{item.label}</span>
               </NavLink>
             );
           })}
         </nav>
-
-        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'grid', gap: 6 }}>
-          <button
-            type="button"
-            className="ge-btn ge-btn-sm ge-sidebar-footer-btn"
-            title="Vista App Operario"
-            style={{ width: '100%', justifyContent: collapsed ? 'center' : 'flex-start' }}
-            onClick={() => navigate('/operario')}
-          >
-            <Truck size={15} style={{ flexShrink: 0 }} />
-            <span className="ge-nav-label">Vista App Operario</span>
-          </button>
-        </div>
       </aside>
 
       <div className="ge-main">
         <header className="ge-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button
               type="button"
-              className="ge-btn ge-btn-sm ge-mobile-only"
-              onClick={() => setSidebarOpen(true)}
+              className="ge-btn ge-btn-sm"
+              onClick={() => setDrawerOpen(true)}
               aria-label="Abrir menú"
+              title="Abrir menú"
             >
               <Menu size={18} />
             </button>
-            <button
-              type="button"
-              className="ge-btn ge-btn-sm ge-desktop-only"
-              onClick={() => setCollapsed((prev) => !prev)}
-              aria-label={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
-              title={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
-            >
-              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-            </button>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{user?.nombre_completo}</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-soft)' }}>
-                Rol: <strong style={{ textTransform: 'uppercase' }}>{user?.rol}</strong>
-                {pushStatus ? ` · ${pushStatus}` : ''}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="ge-brand-badge" style={{ width: 32, height: 32, fontSize: '0.82rem', borderRadius: 8 }}>
+                {import.meta.env.VITE_APP_EXTRA_SHORT || 'GE'}
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem', lineHeight: 1.2 }}>
+                  {import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}
+                </div>
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-soft)' }}>
+                  {empresa?.nombre_empresa || 'Panel de Gestión'}
+                </div>
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="ge-btn ge-btn-sm" onClick={handleEnablePush} title="Activar notificaciones Push">
-              <Bell size={16} /> <span className="ge-hide-xs">Push</span>
-            </button>
-            <button type="button" className="ge-btn ge-btn-sm" onClick={() => setFeedbackOpen(true)} title="Enviar sugerencia">
-              <MessageSquarePlus size={16} /> <span className="ge-hide-xs">Feedback</span>
-            </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button
               type="button"
               className="ge-btn ge-btn-sm"
@@ -186,16 +181,101 @@ export default function GestorLayout() {
             >
               {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-            <button
-              type="button"
-              className="ge-btn ge-btn-sm"
-              onClick={async () => {
-                await logout();
-                navigate('/login');
-              }}
-            >
-              <LogOut size={16} /> Salir
-            </button>
+
+            <div className="ge-user-menu-wrap" ref={userMenuRef}>
+              <button
+                type="button"
+                className="ge-avatar-btn"
+                onClick={() => setUserMenuOpen((prev) => !prev)}
+                aria-label="Menú de usuario"
+                aria-expanded={userMenuOpen}
+                title={user?.nombre_completo || 'Usuario'}
+              >
+                <span className="ge-avatar-circle">
+                  {user?.avatar_url ? (
+                    <img src={user.avatar_url} alt={user.nombre_completo} />
+                  ) : (
+                    getInitials(user?.nombre_completo)
+                  )}
+                </span>
+                <ChevronDown size={14} color="var(--text-soft)" />
+              </button>
+
+              {userMenuOpen && (
+                <div className="ge-user-dropdown" role="menu" aria-label="Opciones de usuario">
+                  <div className="ge-dropdown-header">
+                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{user?.nombre_completo}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-soft)', wordBreak: 'break-all' }}>
+                      {user?.email}
+                    </div>
+                    <span className="ge-badge ge-badge-info" style={{ marginTop: 6, textTransform: 'uppercase' }}>
+                      {user?.rol}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="ge-dropdown-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      navigate('/cambiar-password');
+                    }}
+                  >
+                    <KeyRound size={15} /> Cambiar contraseña
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ge-dropdown-item"
+                    role="menuitem"
+                    onClick={handleEnablePush}
+                  >
+                    <Bell size={15} />
+                    <span>{pushStatus || 'Notificaciones Push'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ge-dropdown-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setFeedbackOpen(true);
+                    }}
+                  >
+                    <MessageSquarePlus size={15} /> Sugerencias y Feedback
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ge-dropdown-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      navigate('/operario');
+                    }}
+                  >
+                    <Truck size={15} /> Vista App Operario
+                  </button>
+
+                  <div className="ge-dropdown-divider" />
+
+                  <button
+                    type="button"
+                    className="ge-dropdown-item ge-dropdown-item-danger"
+                    role="menuitem"
+                    onClick={async () => {
+                      setUserMenuOpen(false);
+                      await logout();
+                      navigate('/login');
+                    }}
+                  >
+                    <LogOut size={15} /> Cerrar sesión
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

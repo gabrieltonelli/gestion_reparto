@@ -13,8 +13,23 @@ async function shot(page, filename) {
   await page.screenshot({ path: path.join(SCREENSHOTS_DIR, filename), fullPage: true });
 }
 
+async function navigateDrawer(page, linkRegex) {
+  await page.getByRole('button', { name: /Abrir menú/i }).click();
+  const aside = page.locator('aside.ge-sidebar');
+  await expect(aside).toHaveClass(/open/);
+  await aside.getByRole('link', { name: linkRegex }).click();
+  await expect(aside).not.toHaveClass(/open/);
+}
+
+async function openUserMenu(page) {
+  await page.getByRole('button', { name: /Menú de usuario/i }).click();
+  const menu = page.getByRole('menu', { name: /Opciones de usuario/i });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () => {
-  test('1. Login Admin, seguridad DOM, Alertas Inteligentes y Dashboard Claro/Oscuro', async ({ page }) => {
+  test('1. Login Admin, Drawer Sándwich, Avatar Dropdown, Seguridad DOM y Dashboard Claro/Oscuro', async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: /Gestión de (Entregas|Reparto)/i })).toBeVisible();
     await shot(page, 'login.png');
@@ -29,27 +44,32 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
 
     // Verificar que no haya tokens ni roles expuestos en localStorage/sessionStorage
     const storageDump = await page.evaluate(() => ({
-      lsKeys: Object.keys(localStorage).filter(
-        (k) => k !== 'ge_theme' && k !== 'ge_offline_ops' && k !== 'ge_sidebar_collapsed'
-      ),
+      lsKeys: Object.keys(localStorage).filter((k) => k !== 'ge_theme' && k !== 'ge_offline_ops'),
       ssKeys: Object.keys(sessionStorage),
     }));
     expect(storageDump.lsKeys).toEqual([]);
     expect(storageDump.ssKeys).toEqual([]);
 
-    // Probar colapsar/expandir el sidebar (mini-drawer)
+    // Verificar que el drawer inicia oculto y se abre con el icono sándwich
     const aside = page.locator('aside.ge-sidebar');
-    await page.getByRole('button', { name: /Contraer menú lateral/i }).click();
-    await expect(aside).toHaveClass(/collapsed/);
-    await page.waitForTimeout(280);
-    const collapsedBox = await aside.boundingBox();
-    expect(collapsedBox.width).toBeLessThanOrEqual(85);
+    await expect(aside).not.toHaveClass(/open/);
+    await page.getByRole('button', { name: /Abrir menú/i }).click();
+    await expect(aside).toHaveClass(/open/);
 
-    await page.getByRole('button', { name: /Expandir menú lateral/i }).click();
-    await expect(aside).not.toHaveClass(/collapsed/);
-    await page.waitForTimeout(280);
-    const expandedBox = await aside.boundingBox();
-    expect(expandedBox.width).toBeGreaterThanOrEqual(240);
+    // El botón para colapsar/cerrar el menú está dentro del propio drawer
+    const closeDrawerBtn = aside.getByRole('button', { name: /Cerrar menú lateral/i });
+    await expect(closeDrawerBtn).toBeVisible();
+    await shot(page, 'drawer-open.png');
+    await closeDrawerBtn.click();
+    await expect(aside).not.toHaveClass(/open/);
+
+    // Verificar menú desplegable bajo el avatar circular del usuario
+    const userMenu = await openUserMenu(page);
+    await expect(userMenu.getByRole('menuitem', { name: /Cambiar contraseña/i })).toBeVisible();
+    await expect(userMenu.getByRole('menuitem', { name: /Sugerencias y Feedback/i })).toBeVisible();
+    await expect(userMenu.getByRole('menuitem', { name: /Cerrar sesión/i })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(userMenu).toHaveCount(0);
 
     await shot(page, 'dashboard-light.png');
 
@@ -66,7 +86,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.waitForURL('**/gestion');
 
     // Clientes: Modal QR individual + Etiquetas QR masivas
-    await page.getByRole('link', { name: /Clientes y QR/i }).click();
+    await navigateDrawer(page, /Clientes y QR/i);
     await expect(page.getByText('Estudio Contable Vidal & Asoc.')).toBeVisible();
     await page.getByRole('button', { name: /^QR$/i }).first().click();
     await expect(page.getByRole('dialog', { name: /Código QR del Cliente/i })).toBeVisible();
@@ -79,14 +99,14 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('dialog').getByRole('button').last().click();
 
     // Recorridos M:N y Optimización Geográfica
-    await page.getByRole('link', { name: /Recorridos/i }).click();
+    await navigateDrawer(page, /Recorridos/i);
     await expect(page.getByText(/Ruta Centro/i)).toBeVisible();
     await page.getByRole('button', { name: /Optimizar Orden/i }).first().click();
     await expect(page.getByText(/Recorrido optimizado/i)).toBeVisible();
     await shot(page, 'recorridos.png');
 
     // Agenda Reparto (programar salida para hoy si aún no existe, asegurando paradas frescas)
-    await page.getByRole('link', { name: /Agenda Reparto/i }).click();
+    await navigateDrawer(page, /Agenda Reparto/i);
     await expect(page.getByText(/Agenda de Reparto y Despacho/i)).toBeVisible();
     const todayIso = new Date().toISOString().slice(0, 10);
     const hasTodayAgenda = (await page.getByText(todayIso).count()) > 0;
@@ -98,7 +118,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await shot(page, 'agenda.png');
 
     // Cuenta Corriente: Pago + Facturar Abonos del Mes
-    await page.getByRole('link', { name: /Cuenta Corriente/i }).click();
+    await navigateDrawer(page, /Cuenta Corriente/i);
     await expect(page.getByText(/Saldos por Cliente/i)).toBeVisible();
     await page.getByRole('button', { name: /Registrar Pago \/ Ajuste/i }).click();
     await page.locator('input[type="number"]').fill('1000');
@@ -109,7 +129,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await shot(page, 'cuenta-corriente.png');
 
     // Rendiciones de Caja y Envases
-    await page.getByRole('link', { name: /Rendiciones Caja/i }).click();
+    await navigateDrawer(page, /Rendiciones Caja/i);
     await expect(page.getByText(/Rendición de Caja y Envases por Jornada/i)).toBeVisible();
     await page.getByRole('button', { name: /Cerrar Rendición|Recalcular/i }).first().click();
     await expect(page.getByRole('dialog', { name: /Cerrar rendición de caja/i })).toBeVisible();
@@ -118,17 +138,17 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await shot(page, 'rendiciones.png');
 
     // Mapa en Vivo
-    await page.getByRole('link', { name: /Mapa en Vivo/i }).click();
+    await navigateDrawer(page, /Mapa en Vivo/i);
     await expect(page.getByText(/Visor de Geolocalización en Tiempo Real/i)).toBeVisible();
     await shot(page, 'mapa-en-vivo.png');
 
     // Usuarios y control GPS
-    await page.getByRole('link', { name: /Usuarios y GPS/i }).click();
+    await navigateDrawer(page, /Usuarios y GPS/i);
     await expect(page.getByText(/Carlos Méndez/i)).toBeVisible();
     await shot(page, 'usuarios.png');
 
     // Auditoría (Triggers PostgreSQL)
-    await page.getByRole('link', { name: /Auditoría/i }).click();
+    await navigateDrawer(page, /Auditoría/i);
     await expect(page.getByText(/Triggers PostgreSQL/i)).toBeVisible();
     await expect(page.locator('table tbody tr').first()).toBeVisible();
     await shot(page, 'auditoria.png');
@@ -148,10 +168,15 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('button', { name: /Enviar Ubicación Ahora/i }).click();
     await expect(page.getByText(/Ubicación enviada/i)).toBeVisible();
 
-    // Abrir modal de entrega y dibujar firma digital en el canvas
-    await page.getByRole('button', { name: /Registrar Entrega \/ Pago/i }).first().click();
-    await expect(page.getByText(/Confirmar Entrega/i)).toBeVisible();
-    const canvas = page.locator('canvas');
+    // Abrir modal de entrega (cobro desactivado por defecto) y dibujar firma digital en el canvas
+    await page.getByRole('button', { name: /Registrar Entrega/i }).first().click();
+    const deliveryDialog = page.getByRole('dialog', { name: /Registrar entrega/i });
+    await expect(deliveryDialog).toBeVisible();
+    const optionalPayCheck = deliveryDialog.getByLabel(/Registrar también un cobro en esta visita/i);
+    await expect(optionalPayCheck).not.toBeChecked();
+    await expect(deliveryDialog.getByText(/Monto cobrado/i)).toHaveCount(0);
+
+    const canvas = deliveryDialog.locator('canvas');
     const box = await canvas.boundingBox();
     if (box) {
       await page.mouse.move(box.x + 30, box.y + 40);
@@ -160,8 +185,19 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
       await page.mouse.up();
     }
     await shot(page, 'operario-mobile-entrega.png');
-    await page.getByRole('button', { name: /Confirmar Entrega/i }).click();
+    await deliveryDialog.getByRole('button', { name: /Confirmar Entrega/i }).click();
     await expect(page.getByText(/Comprobante generado/i)).toBeVisible();
+    await expect(page.getByText(/Entrega registrada sin cobro/i)).toBeVisible();
+
+    // Registrar un cobro como evento independiente con el botón Cobrar de una parada
+    await page.getByRole('button', { name: /^Cobrar$/i }).first().click();
+    const payDialog = page.getByRole('dialog', { name: /Registrar cobro independiente/i });
+    await expect(payDialog).toBeVisible();
+    await payDialog.locator('input[type="number"]').fill('2500');
+    await payDialog.locator('textarea').fill('Cobro independiente posterior a la entrega');
+    await payDialog.getByRole('button', { name: /Guardar Cobro/i }).click();
+    await expect(page.getByText(/Cobro registrado correctamente/i)).toBeVisible();
+    await expect(page.getByText(/Cobro registrado: \$2\.500/i)).toBeVisible();
 
     // Ir a pestaña Reclamos y registrar uno
     await page.getByRole('link', { name: /Reclamos/i }).click();
@@ -191,24 +227,25 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('button', { name: /SysAdmin/i }).click();
     await page.waitForURL('**/gestion');
 
-    await page.getByRole('link', { name: /Solicitudes \/ QR/i }).click();
+    await navigateDrawer(page, /Solicitudes \/ QR/i);
     await expect(page.getByText('Pedido extra fin de semana').first()).toBeVisible();
     await shot(page, 'solicitudes.png');
 
-    await page.getByRole('button', { name: /Feedback/i }).click();
+    const userMenu = await openUserMenu(page);
+    await userMenu.getByRole('menuitem', { name: /Sugerencias y Feedback/i }).click();
     await expect(page.getByRole('dialog', { name: /Feedback de la aplicación/i })).toBeVisible();
     await page.locator('[role="dialog"] textarea').fill('Excelente flujo de seguimiento, rendiciones y optimización.');
     await page.getByRole('button', { name: /Enviar Feedback/i }).click();
     await expect(page.getByText(/Gracias por tu comentario/i)).toBeVisible();
   });
 
-  test('5. Gestión de contraseña temporal para operario y cambio obligatorio en próximo ingreso', async ({ page }) => {
+  test('5. Edición de operario, contraseña temporal y cambio obligatorio en próximo ingreso', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/login');
     await page.getByRole('button', { name: /Administrador de Gestión/i }).click();
     await page.waitForURL('**/gestion');
 
-    await page.getByRole('link', { name: /Usuarios y GPS/i }).click();
+    await navigateDrawer(page, /Usuarios y GPS/i);
     const rowOperario2 = page.locator('table tbody tr', { hasText: 'operario2@entregas.local' });
     await expect(rowOperario2).toBeVisible();
 
@@ -232,8 +269,9 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
 
     await expect(rowOperario2.getByText('Clave temporal')).toBeVisible();
 
-    // Cerrar sesión e ingresar como operario2 con la clave temporal
-    await page.getByRole('button', { name: /Salir/i }).click();
+    // Cerrar sesión desde el menú desplegable del avatar e ingresar como operario2 con la clave temporal
+    const userMenu = await openUserMenu(page);
+    await userMenu.getByRole('menuitem', { name: /Cerrar sesión/i }).click();
     await page.waitForURL('**/login');
 
     await page.getByPlaceholder('usuario@empresa.com').fill('operario2@entregas.local');
@@ -250,5 +288,111 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
 
     await page.waitForURL('**/operario');
     await expect(page.getByText(/Martín Quiroga/i)).toBeVisible();
+  });
+
+  test('6. Clientes: múltiples planes repetibles, productos con cantidad, pausas y regla de vencimiento más próximo', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Administrador de Gestión/i }).click();
+    await page.waitForURL('**/gestion');
+
+    await navigateDrawer(page, /Clientes y QR/i);
+    const rowLaura = page.locator('table tbody tr', { hasText: 'Laura Gómez' });
+    await expect(rowLaura).toBeVisible();
+
+    await rowLaura.getByRole('button', { name: /Planes \/ Prod\./i }).click();
+    const dialog = page.getByRole('dialog', { name: /Planes y productos del cliente/i });
+    await expect(dialog).toBeVisible();
+
+    // Limpiar posibles remanentes de corridas previas abortadas
+    const leftoverE2E = dialog.getByTestId('asignacion-item').filter({ hasText: 'E2E ' });
+    while ((await leftoverE2E.count()) > 0) {
+      await leftoverE2E.first().getByRole('button', { name: /Eliminar asignación/i }).click();
+      await page.waitForTimeout(200);
+    }
+
+    // Debe existir al menos la asignación inicial backfilleada con su timestamp
+    const firstItem = dialog.getByTestId('asignacion-item').first();
+    await expect(firstItem).toBeVisible();
+    await expect(firstItem).toContainText(/Asignado:/i);
+
+    // Buscar un plan con vigencia definida para probar repetición y "lo que se cumpla primero"
+    const itemSelect = dialog.getByLabel('Plan o Producto');
+    const optionTexts = await itemSelect.locator('option').allInnerTexts();
+    const optionWithVigenciaIdx = optionTexts.findIndex((t) => /Plan Hogar.*Vigencia plan:/i.test(t));
+    expect(optionWithVigenciaIdx).toBeGreaterThan(0);
+
+    const optText = optionTexts[optionWithVigenciaIdx];
+    const match = optText.match(/Vigencia plan:\s*(\d{4}-\d{2}-\d{2})/);
+    expect(match).not.toBeNull();
+    const planVigencia = match[1];
+    const planValue = await itemSelect.locator('option').nth(optionWithVigenciaIdx).getAttribute('value');
+
+    const baseDate = new Date(`${planVigencia}T00:00:00Z`);
+    const laterObj = new Date(baseDate);
+    laterObj.setUTCDate(laterObj.getUTCDate() + 15);
+    const laterDate = laterObj.toISOString().slice(0, 10);
+
+    const earlierObj = new Date(baseDate);
+    earlierObj.setUTCDate(earlierObj.getUTCDate() - 15);
+    const earlierDate = earlierObj.toISOString().slice(0, 10);
+
+    // 1) Asignar el mismo plan con vencimiento propio POSTERIOR al del plan -> debe regir planVigencia
+    await dialog.getByLabel('Tipo de asignación').selectOption('plan');
+    await itemSelect.selectOption(planValue);
+    await dialog.getByLabel('Cantidad').fill('1');
+    await dialog.getByLabel('Vencimiento propio').fill(laterDate);
+    await dialog.getByLabel('Notas de asignación').fill('E2E Plan Repetido A');
+    await dialog.getByRole('button', { name: /^Asignar$/i }).click();
+
+    const itemA = dialog.getByTestId('asignacion-item').filter({ hasText: 'E2E Plan Repetido A' });
+    await expect(itemA).toBeVisible();
+    await expect(itemA).toContainText(`Vence: ${planVigencia}`);
+    await expect(itemA).toContainText(/vigencia del plan — se cumple primero/i);
+
+    // 2) Repetir el MISMO plan con vencimiento propio ANTERIOR al del plan -> debe regir earlierDate
+    await itemSelect.selectOption(planValue);
+    await dialog.getByLabel('Cantidad').fill('2');
+    await dialog.getByLabel('Vencimiento propio').fill(earlierDate);
+    await dialog.getByLabel('Notas de asignación').fill('E2E Plan Repetido B');
+    await dialog.getByRole('button', { name: /^Asignar$/i }).click();
+
+    const itemB = dialog.getByTestId('asignacion-item').filter({ hasText: 'E2E Plan Repetido B' });
+    await expect(itemB).toBeVisible();
+    await expect(itemB).toContainText('x2');
+    await expect(itemB).toContainText(`Vence: ${earlierDate}`);
+    await expect(itemB).toContainText(/vencimiento propio — se cumple primero/i);
+
+    // 3) Asignar un producto con cantidad 3
+    await dialog.getByLabel('Tipo de asignación').selectOption('producto');
+    await dialog.getByLabel('Cantidad').fill('3');
+    await dialog.getByLabel('Vencimiento propio').fill(earlierDate);
+    await dialog.getByLabel('Notas de asignación').fill('E2E Producto Extra');
+    await dialog.getByRole('button', { name: /^Asignar$/i }).click();
+
+    const itemProd = dialog.getByTestId('asignacion-item').filter({ hasText: 'E2E Producto Extra' });
+    await expect(itemProd).toBeVisible();
+    await expect(itemProd).toContainText('Producto');
+    await expect(itemProd).toContainText('x3');
+
+    // 4) Pausar la asignación del producto hasta 2030-12-31 y capturar pantalla
+    await itemProd.getByRole('button', { name: /Pausar \/ Editar/i }).click();
+    await itemProd.getByLabel('Editar pausado hasta').fill('2030-12-31');
+    await itemProd.getByRole('button', { name: /Guardar cambios/i }).click();
+
+    await expect(itemProd).toContainText('pausado');
+    await expect(itemProd).toContainText('Pausado hasta: 2030-12-31');
+    await shot(page, 'clientes-asignaciones.png');
+
+    // 5) Reanudar la asignación pausada
+    await itemProd.getByRole('button', { name: /Reanudar/i }).click();
+    await expect(itemProd).toContainText('activo');
+
+    // Limpiar asignaciones temporales de prueba para dejar DB limpia
+    for (const marker of ['E2E Producto Extra', 'E2E Plan Repetido B', 'E2E Plan Repetido A']) {
+      const targetItem = dialog.getByTestId('asignacion-item').filter({ hasText: marker });
+      await targetItem.getByRole('button', { name: /Eliminar asignación/i }).click();
+      await expect(targetItem).toHaveCount(0);
+    }
   });
 });

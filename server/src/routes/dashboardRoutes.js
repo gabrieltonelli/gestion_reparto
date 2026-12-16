@@ -70,15 +70,21 @@ router.get('/resumen', async (req, res) => {
 
     let entregasHoyTotal = 0;
     let entregasHoyCompletadas = 0;
-    let recaudacionHoy = 0;
-
     for (const ag of agendasHoy) {
       for (const ent of ag.entregas || []) {
         entregasHoyTotal++;
         if (ent.estado === 'entregado') {
           entregasHoyCompletadas++;
-          recaudacionHoy += Number(ent.monto_cobrado || 0);
         }
+      }
+    }
+
+    // Recaudación real de hoy sumando los eventos de pago (independientes o asociados a entrega)
+    let recaudacionHoy = 0;
+    for (const mov of movimientosPagosRecientes) {
+      const fMov = mov.fecha_movimiento ? new Date(mov.fecha_movimiento).toISOString().slice(0, 10) : null;
+      if (fMov === todayStr) {
+        recaudacionHoy += Number(mov.monto || 0);
       }
     }
 
@@ -101,22 +107,20 @@ router.get('/resumen', async (req, res) => {
         serieMap[f].entregas += 1;
         if (ent.estado === 'entregado') {
           serieMap[f].completadas += 1;
-          serieMap[f].recaudacion += Number(ent.monto_cobrado || 0);
         }
       }
       if (estadosConteo[ent.estado] !== undefined) {
         estadosConteo[ent.estado] += 1;
       }
-      if (ent.forma_pago && Number(ent.monto_cobrado || 0) > 0) {
-        formasPagoMap[ent.forma_pago] = (formasPagoMap[ent.forma_pago] || 0) + Number(ent.monto_cobrado);
-      }
     }
 
     for (const mov of movimientosPagosRecientes) {
-      const fp = mov.forma_pago || 'otro';
-      if (!entregasRecientes.some((e) => e.id === mov.entrega_id)) {
-        formasPagoMap[fp] = (formasPagoMap[fp] || 0) + Number(mov.monto || 0);
+      const fMov = mov.fecha_movimiento ? new Date(mov.fecha_movimiento).toISOString().slice(0, 10) : null;
+      if (fMov && serieMap[fMov]) {
+        serieMap[fMov].recaudacion += Number(mov.monto || 0);
       }
+      const fp = mov.forma_pago || 'otro';
+      formasPagoMap[fp] = (formasPagoMap[fp] || 0) + Number(mov.monto || 0);
     }
 
     const formasPagoSerie = Object.entries(formasPagoMap).map(([name, value]) => ({
@@ -213,25 +217,32 @@ router.post('/enviar-informe', async (req, res) => {
     const destinatario = req.body.email || config?.email_informes || req.user.email;
 
     const todayStr = getDateStr(0);
-    const [agendasHoy, clientesActivos, operariosConectados, solicitudesPendientes] = await Promise.all([
+    const [agendasHoy, clientesActivos, operariosConectados, solicitudesPendientes, pagosHoy] = await Promise.all([
       AgendaReparto.findAll({ where: { fecha: todayStr }, include: [{ model: Entrega, as: 'entregas' }] }),
       Cliente.findAll({ where: { activo: true }, attributes: ['saldo_cuenta_corriente'] }),
       Usuario.count({ where: { rol: 'operario', habilitado: true, conectado: true } }),
       SolicitudReclamo.count({ where: { estado: { [Op.in]: ['pendiente', 'en_revision'] } } }),
+      MovimientoCuentaCorriente.findAll({
+        where: {
+          tipo: 'pago',
+          fecha_movimiento: {
+            [Op.between]: [new Date(`${todayStr}T00:00:00.000Z`), new Date(`${todayStr}T23:59:59.999Z`)],
+          },
+        },
+      }),
     ]);
 
     let entregasTotales = 0;
     let entregasCompletadas = 0;
-    let recaudacionHoy = 0;
     for (const ag of agendasHoy) {
       for (const ent of ag.entregas || []) {
         entregasTotales++;
         if (ent.estado === 'entregado') {
           entregasCompletadas++;
-          recaudacionHoy += Number(ent.monto_cobrado || 0);
         }
       }
     }
+    const recaudacionHoy = pagosHoy.reduce((acc, p) => acc + Number(p.monto || 0), 0);
 
     const saldoTotalClientes = clientesActivos.reduce((acc, c) => acc + Number(c.saldo_cuenta_corriente || 0), 0);
 

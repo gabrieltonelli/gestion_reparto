@@ -1,8 +1,34 @@
 const fs = require('fs');
 const path = require('path');
 const { sequelize, dialect } = require('../config/sequelize');
-require('../models');
+const { Cliente, ClienteAsignacion } = require('../models');
 const { seedDatabase } = require('./seed');
+
+async function backfillClienteAsignaciones() {
+  const clientesConPlan = await Cliente.findAll({
+    where: { activo: true },
+  });
+  let createdCount = 0;
+  for (const cli of clientesConPlan) {
+    if (!cli.plan_id) continue;
+    const existingCount = await ClienteAsignacion.count({ where: { cliente_id: cli.id } });
+    if (existingCount === 0) {
+      await ClienteAsignacion.create({
+        cliente_id: cli.id,
+        tipo: 'plan',
+        plan_id: cli.plan_id,
+        cantidad: 1,
+        asignado_at: cli.created_at || new Date(),
+        activo: true,
+        notas: 'Migrado desde plan principal del cliente',
+      });
+      createdCount++;
+    }
+  }
+  if (createdCount > 0) {
+    console.log(`[Migrate] Backfill de ${createdCount} asignaciones iniciales de planes realizado.`);
+  }
+}
 
 async function runMigrate() {
   try {
@@ -23,6 +49,7 @@ async function runMigrate() {
     }
 
     await seedDatabase();
+    await backfillClienteAsignaciones();
     console.log('[Migrate] Migración y seed finalizados con éxito.');
     process.exit(0);
   } catch (err) {

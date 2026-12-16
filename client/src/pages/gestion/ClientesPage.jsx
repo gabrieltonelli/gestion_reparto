@@ -1,6 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Plus, QrCode, Edit, RefreshCw, ExternalLink, Download, Search, X, Printer } from 'lucide-react';
+import {
+  Plus,
+  QrCode,
+  Edit,
+  RefreshCw,
+  ExternalLink,
+  Download,
+  Search,
+  X,
+  Printer,
+  Layers,
+  Pause,
+  Play,
+  Trash2,
+  Calendar,
+  Package,
+  Tag,
+  Clock,
+} from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { downloadCsv } from '../../utils/exportCsv';
 import MapPicker from '../../components/MapPicker';
@@ -8,11 +26,29 @@ import MapPicker from '../../components/MapPicker';
 export default function ClientesPage() {
   const [clientes, setClientes] = useState([]);
   const [planes, setPlanes] = useState([]);
+  const [productos, setProductos] = useState([]);
   const [puntos, setPuntos] = useState([]);
   const [q, setQ] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [qrModal, setQrModal] = useState({ open: false, cliente: null, dataUrl: '', portalUrl: '' });
   const [batchQrModal, setBatchQrModal] = useState({ open: false, items: [] });
+  const [asigModal, setAsigModal] = useState({
+    open: false,
+    cliente: null,
+    asignaciones: [],
+    loading: false,
+    saving: false,
+    error: '',
+    tipo: 'plan',
+    plan_id: '',
+    producto_id: '',
+    cantidad: 1,
+    pausado_hasta: '',
+    fecha_vencimiento: '',
+    notas: '',
+    editingAsigId: null,
+    editDraft: null,
+  });
   const [form, setForm] = useState({
     nombre_completo: '',
     razon_social: '',
@@ -33,13 +69,15 @@ export default function ClientesPage() {
   const [editingId, setEditingId] = useState(null);
 
   const loadAll = async (search = q) => {
-    const [cRes, pRes, pdRes] = await Promise.all([
+    const [cRes, pRes, prRes, pdRes] = await Promise.all([
       apiFetch(`/gestion/clientes${search ? `?q=${encodeURIComponent(search)}` : ''}`),
       apiFetch('/gestion/planes'),
+      apiFetch('/gestion/productos'),
       apiFetch('/gestion/puntos-despacho'),
     ]);
     setClientes(cRes.clientes || []);
     setPlanes(pRes.planes || []);
+    setProductos(prRes.productos || []);
     setPuntos(pdRes.puntos || []);
   };
 
@@ -134,19 +172,208 @@ export default function ClientesPage() {
   const handleExportCsv = () => {
     downloadCsv(
       `clientes-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Codigo', 'Nombre', 'Telefono', 'Email', 'Direccion', 'Localidad', 'Plan', 'Saldo Cta Cte', 'Envases Comodato'],
-      clientes.map((c) => [
-        c.codigo_cliente,
-        c.nombre_completo,
-        c.telefono || '',
-        c.email || '',
-        `${c.direccion} ${c.piso_depto || ''}`.trim(),
-        c.localidad || '',
-        c.plan?.nombre || 'Sin plan',
-        c.saldo_cuenta_corriente,
-        c.envases_en_comodato,
-      ])
+      ['Codigo', 'Nombre', 'Telefono', 'Email', 'Direccion', 'Localidad', 'Planes y Productos', 'Saldo Cta Cte', 'Envases Comodato'],
+      clientes.map((c) => {
+        const asigs = c.asignaciones || [];
+        const resumenAsigs =
+          asigs.length > 0
+            ? asigs
+                .map((a) => {
+                  const nombre = a.tipo === 'plan' ? a.plan?.nombre : a.producto?.nombre;
+                  return `${nombre || a.tipo} x${a.cantidad} (${a.estado_efectivo})`;
+                })
+                .join(' | ')
+            : c.plan?.nombre || 'Sin asignaciones';
+        return [
+          c.codigo_cliente,
+          c.nombre_completo,
+          c.telefono || '',
+          c.email || '',
+          `${c.direccion} ${c.piso_depto || ''}`.trim(),
+          c.localidad || '',
+          resumenAsigs,
+          c.saldo_cuenta_corriente,
+          c.envases_en_comodato,
+        ];
+      })
     );
+  };
+
+  const openAsigModal = async (cliente) => {
+    setAsigModal({
+      open: true,
+      cliente,
+      asignaciones: cliente.asignaciones || [],
+      loading: true,
+      saving: false,
+      error: '',
+      tipo: 'plan',
+      plan_id: planes[0]?.id || '',
+      producto_id: productos[0]?.id || '',
+      cantidad: 1,
+      pausado_hasta: '',
+      fecha_vencimiento: '',
+      notas: '',
+      editingAsigId: null,
+      editDraft: null,
+    });
+    try {
+      const res = await apiFetch(`/gestion/clientes/${cliente.id}/asignaciones`);
+      setAsigModal((prev) => ({
+        ...prev,
+        asignaciones: res.asignaciones || [],
+        loading: false,
+      }));
+    } catch (err) {
+      setAsigModal((prev) => ({ ...prev, loading: false, error: err.message }));
+    }
+  };
+
+  const refreshAsignacionesModal = async (clienteId) => {
+    const [res] = await Promise.all([
+      apiFetch(`/gestion/clientes/${clienteId}/asignaciones`),
+      loadAll(),
+    ]);
+    setAsigModal((prev) => ({
+      ...prev,
+      asignaciones: res.asignaciones || [],
+      saving: false,
+      error: '',
+    }));
+  };
+
+  const handleAddAsignacion = async (e) => {
+    e.preventDefault();
+    if (!asigModal.cliente) return;
+    setAsigModal((prev) => ({ ...prev, saving: true, error: '' }));
+    try {
+      const payload = {
+        tipo: asigModal.tipo,
+        plan_id: asigModal.tipo === 'plan' ? asigModal.plan_id : null,
+        producto_id: asigModal.tipo === 'producto' ? asigModal.producto_id : null,
+        cantidad: Math.max(1, Number(asigModal.cantidad || 1)),
+        pausado_hasta: asigModal.pausado_hasta || null,
+        fecha_vencimiento: asigModal.fecha_vencimiento || null,
+        notas: asigModal.notas || null,
+      };
+      await apiFetch(`/gestion/clientes/${asigModal.cliente.id}/asignaciones`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await refreshAsignacionesModal(asigModal.cliente.id);
+      setAsigModal((prev) => ({
+        ...prev,
+        cantidad: 1,
+        pausado_hasta: '',
+        fecha_vencimiento: '',
+        notas: '',
+      }));
+    } catch (err) {
+      setAsigModal((prev) => ({ ...prev, saving: false, error: err.message }));
+    }
+  };
+
+  const startEditAsig = (a) => {
+    setAsigModal((prev) => ({
+      ...prev,
+      editingAsigId: a.id,
+      error: '',
+      editDraft: {
+        cantidad: a.cantidad || 1,
+        pausado_hasta: a.pausado_hasta || '',
+        fecha_vencimiento: a.fecha_vencimiento || '',
+        activo: a.activo !== false,
+        notas: a.notas || '',
+      },
+    }));
+  };
+
+  const handleSaveAsigEdit = async (asigId) => {
+    if (!asigModal.cliente || !asigModal.editDraft) return;
+    setAsigModal((prev) => ({ ...prev, saving: true, error: '' }));
+    try {
+      await apiFetch(`/gestion/clientes/${asigModal.cliente.id}/asignaciones/${asigId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          cantidad: Math.max(1, Number(asigModal.editDraft.cantidad || 1)),
+          pausado_hasta: asigModal.editDraft.pausado_hasta || null,
+          fecha_vencimiento: asigModal.editDraft.fecha_vencimiento || null,
+          activo: Boolean(asigModal.editDraft.activo),
+          notas: asigModal.editDraft.notas || null,
+        }),
+      });
+      setAsigModal((prev) => ({ ...prev, editingAsigId: null, editDraft: null }));
+      await refreshAsignacionesModal(asigModal.cliente.id);
+    } catch (err) {
+      setAsigModal((prev) => ({ ...prev, saving: false, error: err.message }));
+    }
+  };
+
+  const handleResumeAsig = async (asig) => {
+    if (!asigModal.cliente) return;
+    setAsigModal((prev) => ({ ...prev, saving: true, error: '' }));
+    try {
+      await apiFetch(`/gestion/clientes/${asigModal.cliente.id}/asignaciones/${asig.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ pausado_hasta: null }),
+      });
+      await refreshAsignacionesModal(asigModal.cliente.id);
+    } catch (err) {
+      setAsigModal((prev) => ({ ...prev, saving: false, error: err.message }));
+    }
+  };
+
+  const handleDeleteAsig = async (asig) => {
+    if (!asigModal.cliente) return;
+    setAsigModal((prev) => ({ ...prev, saving: true, error: '' }));
+    try {
+      await apiFetch(`/gestion/clientes/${asigModal.cliente.id}/asignaciones/${asig.id}`, {
+        method: 'DELETE',
+      });
+      if (asigModal.editingAsigId === asig.id) {
+        setAsigModal((prev) => ({ ...prev, editingAsigId: null, editDraft: null }));
+      }
+      await refreshAsignacionesModal(asigModal.cliente.id);
+    } catch (err) {
+      setAsigModal((prev) => ({ ...prev, saving: false, error: err.message }));
+    }
+  };
+
+  const renderStatusBadge = (estado) => {
+    const map = {
+      activo: 'ge-badge-success',
+      pausado: 'ge-badge-warning',
+      vencido: 'ge-badge-danger',
+      programado: 'ge-badge-info',
+      inactivo: '',
+    };
+    const cls = map[estado] || '';
+    return (
+      <span
+        className={`ge-badge ${cls}`}
+        style={!cls ? { background: 'var(--bg-subtle)', color: 'var(--text-soft)' } : undefined}
+      >
+        {estado}
+      </span>
+    );
+  };
+
+  const renderVencimientoOrigen = (a) => {
+    if (!a.vencimiento_efectivo) return null;
+    if (a.origen_vencimiento === 'plan') {
+      return a.fecha_vencimiento
+        ? '(vigencia del plan — se cumple primero)'
+        : '(vigencia del plan)';
+    }
+    if (a.origen_vencimiento === 'asignacion') {
+      return a.plan?.vigente_hasta
+        ? '(vencimiento propio — se cumple primero)'
+        : '(vencimiento propio)';
+    }
+    if (a.origen_vencimiento === 'ambos') {
+      return '(plan y asignación coinciden)';
+    }
+    return '';
   };
 
   return (
@@ -192,7 +419,7 @@ export default function ClientesPage() {
                 <th>Código</th>
                 <th>Cliente</th>
                 <th>Dirección</th>
-                <th>Plan</th>
+                <th>Planes y Productos</th>
                 <th>Saldo</th>
                 <th>Envases</th>
                 <th>Acciones</th>
@@ -210,7 +437,45 @@ export default function ClientesPage() {
                     {c.direccion} {c.piso_depto ? `(${c.piso_depto})` : ''}
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{c.localidad}</div>
                   </td>
-                  <td>{c.plan?.nombre || <span style={{ color: 'var(--text-soft)' }}>Sin plan</span>}</td>
+                  <td>
+                    {(() => {
+                      const asigs = c.asignaciones || [];
+                      if (asigs.length === 0) {
+                        return c.plan?.nombre || <span style={{ color: 'var(--text-soft)' }}>Sin asignaciones</span>;
+                      }
+                      const planesActivos = asigs.filter((a) => a.tipo === 'plan' && a.estado_efectivo === 'activo').length;
+                      const prodActivos = asigs.filter((a) => a.tipo === 'producto' && a.estado_efectivo === 'activo').length;
+                      const pausados = asigs.filter((a) => a.estado_efectivo === 'pausado').length;
+                      const vencidos = asigs.filter((a) => a.estado_efectivo === 'vencido').length;
+                      return (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                          {planesActivos > 0 && (
+                            <span className="ge-badge ge-badge-info">
+                              {planesActivos} {planesActivos === 1 ? 'plan' : 'planes'}
+                            </span>
+                          )}
+                          {prodActivos > 0 && (
+                            <span className="ge-badge ge-badge-success">
+                              {prodActivos} {prodActivos === 1 ? 'prod.' : 'prods.'}
+                            </span>
+                          )}
+                          {pausados > 0 && (
+                            <span className="ge-badge ge-badge-warning">
+                              {pausados} {pausados === 1 ? 'pausado' : 'pausados'}
+                            </span>
+                          )}
+                          {vencidos > 0 && (
+                            <span className="ge-badge ge-badge-danger">
+                              {vencidos} {vencidos === 1 ? 'vencido' : 'vencidos'}
+                            </span>
+                          )}
+                          {planesActivos === 0 && prodActivos === 0 && pausados === 0 && vencidos === 0 && (
+                            <span style={{ color: 'var(--text-soft)', fontSize: '0.8rem' }}>{asigs.length} inactivas</span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td>
                     <span className={`ge-badge ${Number(c.saldo_cuenta_corriente) > 0 ? 'ge-badge-warning' : 'ge-badge-success'}`}>
                       ${Number(c.saldo_cuenta_corriente).toLocaleString('es-AR')}
@@ -218,9 +483,12 @@ export default function ClientesPage() {
                   </td>
                   <td>{c.envases_en_comodato}</td>
                   <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => openQrModal(c)}>
                         <QrCode size={14} /> QR
+                      </button>
+                      <button type="button" className="ge-btn ge-btn-sm" onClick={() => openAsigModal(c)}>
+                        <Layers size={14} /> Planes / Prod.
                       </button>
                       <button type="button" className="ge-btn ge-btn-sm" onClick={() => openEdit(c)}>
                         <Edit size={14} /> Editar
@@ -374,6 +642,385 @@ export default function ClientesPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {asigModal.open && asigModal.cliente && (
+        <div className="ge-modal-backdrop" role="dialog" aria-modal="true" aria-label="Planes y productos del cliente">
+          <div className="ge-modal" style={{ maxWidth: 800 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0 }}>Planes y Productos Asignados</h3>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-soft)', marginTop: 2 }}>
+                  <strong>{asigModal.cliente.nombre_completo}</strong> ({asigModal.cliente.codigo_cliente})
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ge-btn ge-btn-sm"
+                aria-label="Cerrar modal de asignaciones"
+                onClick={() => setAsigModal((prev) => ({ ...prev, open: false, cliente: null }))}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {asigModal.error && (
+              <div
+                style={{
+                  background: 'var(--danger-soft)',
+                  color: 'var(--danger)',
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  marginBottom: 12,
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                }}
+              >
+                {asigModal.error}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleAddAsignacion}
+              style={{
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 12,
+                padding: 14,
+                marginBottom: 16,
+                display: 'grid',
+                gap: 10,
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Agregar Plan o Producto</div>
+              <div className="ge-grid-2" style={{ gap: 10 }}>
+                <div>
+                  <label className="ge-label">Tipo de asignación</label>
+                  <select
+                    className="ge-select"
+                    aria-label="Tipo de asignación"
+                    value={asigModal.tipo}
+                    onChange={(e) => setAsigModal((prev) => ({ ...prev, tipo: e.target.value }))}
+                  >
+                    <option value="plan">Plan / Promoción (permite repetir)</option>
+                    <option value="producto">Producto individual</option>
+                  </select>
+                </div>
+
+                {asigModal.tipo === 'plan' ? (
+                  <div>
+                    <label className="ge-label">Plan / Promoción</label>
+                    <select
+                      className="ge-select"
+                      aria-label="Plan o Producto"
+                      required
+                      value={asigModal.plan_id}
+                      onChange={(e) => setAsigModal((prev) => ({ ...prev, plan_id: e.target.value }))}
+                    >
+                      <option value="">-- Seleccionar plan --</option>
+                      {planes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nombre} (${Number(p.precio || 0).toLocaleString('es-AR')})
+                          {p.vigente_hasta ? ` · Vigencia plan: ${p.vigente_hasta}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="ge-label">Producto</label>
+                    <select
+                      className="ge-select"
+                      aria-label="Plan o Producto"
+                      required
+                      value={asigModal.producto_id}
+                      onChange={(e) => setAsigModal((prev) => ({ ...prev, producto_id: e.target.value }))}
+                    >
+                      <option value="">-- Seleccionar producto --</option>
+                      {productos.map((pr) => (
+                        <option key={pr.id} value={pr.id}>
+                          {pr.nombre} ({pr.sku}) · ${Number(pr.precio_unitario || 0).toLocaleString('es-AR')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="ge-label">Cantidad</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    className="ge-input"
+                    aria-label="Cantidad"
+                    value={asigModal.cantidad}
+                    onChange={(e) => setAsigModal((prev) => ({ ...prev, cantidad: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label className="ge-label">Pausar hasta (opcional)</label>
+                  <input
+                    type="date"
+                    className="ge-input"
+                    aria-label="Pausar hasta"
+                    value={asigModal.pausado_hasta}
+                    onChange={(e) => setAsigModal((prev) => ({ ...prev, pausado_hasta: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label className="ge-label">Vencimiento propio (opcional)</label>
+                  <input
+                    type="date"
+                    className="ge-input"
+                    aria-label="Vencimiento propio"
+                    value={asigModal.fecha_vencimiento}
+                    onChange={(e) => setAsigModal((prev) => ({ ...prev, fecha_vencimiento: e.target.value }))}
+                  />
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-soft)', marginTop: 4 }}>
+                    Si el plan ya posee fecha de vigencia, regirá la fecha que se cumpla primero.
+                  </div>
+                </div>
+
+                <div>
+                  <label className="ge-label">Notas (opcional)</label>
+                  <input
+                    type="text"
+                    className="ge-input"
+                    aria-label="Notas de asignación"
+                    placeholder="Ej: Segundo dispenser en planta alta"
+                    value={asigModal.notas}
+                    onChange={(e) => setAsigModal((prev) => ({ ...prev, notas: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" className="ge-btn ge-btn-primary" disabled={asigModal.saving}>
+                  <Plus size={15} /> {asigModal.saving ? 'Guardando...' : 'Asignar'}
+                </button>
+              </div>
+            </form>
+
+            <div style={{ display: 'grid', gap: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+                Historial y Asignaciones Vigentes ({asigModal.asignaciones.length})
+              </div>
+
+              {asigModal.loading ? (
+                <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-soft)' }}>Cargando asignaciones...</div>
+              ) : asigModal.asignaciones.length === 0 ? (
+                <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-soft)', border: '1px dashed var(--border-color)', borderRadius: 10 }}>
+                  Este cliente aún no tiene planes ni productos asignados.
+                </div>
+              ) : (
+                asigModal.asignaciones.map((a) => {
+                  const isPlan = a.tipo === 'plan';
+                  const itemNombre = isPlan ? a.plan?.nombre || 'Plan eliminado' : a.producto?.nombre || 'Producto eliminado';
+                  const isEditing = asigModal.editingAsigId === a.id && asigModal.editDraft;
+                  return (
+                    <div
+                      key={a.id}
+                      data-testid="asignacion-item"
+                      style={{
+                        border: '1px solid var(--border-color)',
+                        borderRadius: 10,
+                        padding: 12,
+                        display: 'grid',
+                        gap: 8,
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'grid', gap: 4 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span className={`ge-badge ${isPlan ? 'ge-badge-info' : 'ge-badge-success'}`}>
+                              {isPlan ? <Tag size={12} /> : <Package size={12} />} {isPlan ? 'Plan' : 'Producto'}
+                            </span>
+                            <strong style={{ fontSize: '0.94rem' }}>{itemNombre}</strong>
+                            <span className="ge-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--text-main)' }}>
+                              x{a.cantidad}
+                            </span>
+                            {renderStatusBadge(a.estado_efectivo)}
+                          </div>
+
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)', display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Clock size={12} /> Asignado: {a.asignado_at ? new Date(a.asignado_at).toLocaleString('es-AR') : '-'}
+                              {a.asignadoPor?.nombre_completo ? ` (${a.asignadoPor.nombre_completo})` : ''}
+                            </span>
+                            {a.pausado_hasta && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--warning)', fontWeight: 600 }}>
+                                <Pause size={12} /> Pausado hasta: {a.pausado_hasta}
+                              </span>
+                            )}
+                            {a.vencimiento_efectivo && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Calendar size={12} />
+                                <strong>Vence: {a.vencimiento_efectivo}</strong> {renderVencimientoOrigen(a)}
+                              </span>
+                            )}
+                          </div>
+
+                          {isPlan && a.plan?.vigente_hasta && a.fecha_vencimiento && (
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-soft)' }}>
+                              Vigencia del plan: {a.plan.vigente_hasta} · Vencimiento propio: {a.fecha_vencimiento}
+                            </div>
+                          )}
+
+                          {a.notas && (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              Nota: {a.notas}
+                            </div>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {a.pausado_hasta && (
+                            <button
+                              type="button"
+                              className="ge-btn ge-btn-sm ge-btn-success"
+                              disabled={asigModal.saving}
+                              onClick={() => handleResumeAsig(a)}
+                            >
+                              <Play size={13} /> Reanudar
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="ge-btn ge-btn-sm"
+                            onClick={() => (isEditing ? setAsigModal((p) => ({ ...p, editingAsigId: null, editDraft: null })) : startEditAsig(a))}
+                          >
+                            <Pause size={13} /> Pausar / Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="ge-btn ge-btn-sm ge-btn-danger"
+                            aria-label="Eliminar asignación"
+                            disabled={asigModal.saving}
+                            onClick={() => handleDeleteAsig(a)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditing && (
+                        <div
+                          style={{
+                            borderTop: '1px solid var(--border-color)',
+                            paddingTop: 10,
+                            marginTop: 4,
+                            display: 'grid',
+                            gap: 8,
+                          }}
+                        >
+                          <div className="ge-grid-2" style={{ gap: 8 }}>
+                            <div>
+                              <label className="ge-label">Cantidad</label>
+                              <input
+                                type="number"
+                                min="1"
+                                className="ge-input"
+                                aria-label="Editar cantidad"
+                                value={asigModal.editDraft.cantidad}
+                                onChange={(e) =>
+                                  setAsigModal((p) => ({
+                                    ...p,
+                                    editDraft: { ...p.editDraft, cantidad: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="ge-label">Pausar hasta fecha</label>
+                              <input
+                                type="date"
+                                className="ge-input"
+                                aria-label="Editar pausado hasta"
+                                value={asigModal.editDraft.pausado_hasta}
+                                onChange={(e) =>
+                                  setAsigModal((p) => ({
+                                    ...p,
+                                    editDraft: { ...p.editDraft, pausado_hasta: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="ge-label">Vencimiento propio</label>
+                              <input
+                                type="date"
+                                className="ge-input"
+                                aria-label="Editar vencimiento"
+                                value={asigModal.editDraft.fecha_vencimiento}
+                                onChange={(e) =>
+                                  setAsigModal((p) => ({
+                                    ...p,
+                                    editDraft: { ...p.editDraft, fecha_vencimiento: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="ge-label">Notas</label>
+                              <input
+                                type="text"
+                                className="ge-input"
+                                aria-label="Editar notas"
+                                value={asigModal.editDraft.notas}
+                                onChange={(e) =>
+                                  setAsigModal((p) => ({
+                                    ...p,
+                                    editDraft: { ...p.editDraft, notas: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={asigModal.editDraft.activo}
+                                onChange={(e) =>
+                                  setAsigModal((p) => ({
+                                    ...p,
+                                    editDraft: { ...p.editDraft, activo: e.target.checked },
+                                  }))
+                                }
+                              />
+                              Asignación activa
+                            </label>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className="ge-btn ge-btn-sm"
+                                onClick={() => setAsigModal((p) => ({ ...p, editingAsigId: null, editDraft: null }))}
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                className="ge-btn ge-btn-sm ge-btn-primary"
+                                disabled={asigModal.saving}
+                                onClick={() => handleSaveAsigEdit(a.id)}
+                              >
+                                Guardar cambios
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

@@ -114,19 +114,32 @@ router.get('/mi-jornada', async (req, res) => {
       ],
     });
 
-    const [productos, clientes, config] = await Promise.all([
+    const startOfDay = new Date(`${fecha}T00:00:00.000Z`);
+    const endOfDay = new Date(`${fecha}T23:59:59.999Z`);
+
+    const [productos, clientes, config, pagosDelDia] = await Promise.all([
       Producto.findAll({ where: { activo: true }, order: [['nombre', 'ASC']] }),
       Cliente.findAll({ where: { activo: true }, order: [['nombre_completo', 'ASC']] }),
       ConfiguracionEmpresa.findOne(),
+      MovimientoCuentaCorriente.findAll({
+        where: {
+          tipo: 'pago',
+          registrado_por_id: operarioId,
+          fecha_movimiento: { [Op.between]: [startOfDay, endOfDay] },
+        },
+      }),
     ]);
 
     // Hoja de Carga del vehículo y Resumen de Caja del operario en la jornada
+    // (El cobro es un evento aparte: la caja real se calcula desde los movimientos de pago del día)
     const cargaMap = {};
     const resumenCaja = {
       efectivo: 0,
       transferencia: 0,
       mercadopago: 0,
+      otros: 0,
       cuenta_corriente: 0,
+      cantidad_cobros: 0,
       envases_entregados: 0,
       envases_devueltos: 0,
       entregas_completadas: 0,
@@ -152,16 +165,23 @@ router.get('/mi-jornada', async (req, res) => {
 
         if (ent.estado === 'entregado') {
           resumenCaja.entregas_completadas++;
-          const fp = ent.forma_pago || 'efectivo';
-          const cobrado = Number(ent.monto_cobrado || 0);
-          if (fp === 'efectivo') resumenCaja.efectivo += cobrado;
-          else if (fp === 'transferencia') resumenCaja.transferencia += cobrado;
-          else if (fp === 'mercadopago') resumenCaja.mercadopago += cobrado;
-          else if (fp === 'cuenta_corriente') resumenCaja.cuenta_corriente += Number(ent.monto_total || 0);
+          const pendienteEntrega = Math.max(0, Number(ent.monto_total || 0) - Number(ent.monto_cobrado || 0));
+          resumenCaja.cuenta_corriente += pendienteEntrega;
           resumenCaja.envases_entregados += Number(ent.envases_entregados || 0);
           resumenCaja.envases_devueltos += Number(ent.envases_devueltos || 0);
         }
       }
+    }
+
+    for (const pago of pagosDelDia) {
+      const monto = Number(pago.monto || 0);
+      if (monto <= 0) continue;
+      resumenCaja.cantidad_cobros++;
+      const fp = pago.forma_pago || 'efectivo';
+      if (fp === 'efectivo') resumenCaja.efectivo += monto;
+      else if (fp === 'transferencia') resumenCaja.transferencia += monto;
+      else if (fp === 'mercadopago') resumenCaja.mercadopago += monto;
+      else resumenCaja.otros += monto;
     }
 
     return res.json({
@@ -244,8 +264,11 @@ router.post('/entregas/:id/registrar', async (req, res) => {
     const {
       estado = 'entregado',
       monto_total,
+      registrar_cobro,
       monto_cobrado = 0,
       forma_pago,
+      comprobante_ref,
+      anotaciones_cobro,
       envases_entregados = 0,
       envases_devueltos = 0,
       lat_entrega,
@@ -262,7 +285,13 @@ router.post('/entregas/:id/registrar', async (req, res) => {
     }
 
     const totalNum = monto_total !== undefined ? Number(monto_total) : Number(entrega.monto_total || 0);
-    const cobradoNum = Number(monto_cobrado || 0);
+    // El cobro durante la entrega es estrictamente opcional: si no se habilita `registrar_cobro`, no se registra pago
+    const shouldRegisterPayment =
+      registrar_cobro !== undefined
+        ? Boolean(registrar_cobro) && Number(monto_cobrado) > 0
+        : Number(monto_cobrado) > 0 && forma_pago !== 'cuenta_corriente';
+    const cobradoNum = shouldRegisterPayment ? Number(monto_cobrado) : 0;
+    const formaPagoFinal = shouldRegisterPayment ? forma_pago || 'efectivo' : null;
     const wasAlreadyDelivered = entrega.estado === 'entregado';
     const numeroRecibo =
       entrega.numero_recibo ||
@@ -278,8 +307,8 @@ router.post('/entregas/:id/registrar', async (req, res) => {
             estado,
             operario_id: req.user.id,
             monto_total: totalNum,
-            monto_cobrado: cobradoNum,
-            forma_pago: forma_pago || null,
+            monto_cobrado: wasAlreadyDelivered ? Number(entrega.monto_cobrado || 0) + cobradoNum : cobradoNum,
+            forma_pago: formaPagoFinal || entrega.forma_pago || null,
             envases_entregados: Number(envases_entregados || 0),
             envases_devueltos: Number(envases_devueltos || 0),
             lat_entrega: lat_entrega ? Number(lat_entrega) : null,
@@ -311,7 +340,7 @@ router.post('/entregas/:id/registrar', async (req, res) => {
 
         if (estado === 'entregado' && cliente) {
           let deltaSaldo = 0;
-          if (totalNum > 0) {
+          if (!wasAlreadyDelivered && totalNum > 0) {
             await MovimientoCuentaCorriente.create(
               {
                 cliente_id: cliente.id,
@@ -334,8 +363,9 @@ router.post('/entregas/:id/registrar', async (req, res) => {
                 entrega_id: entrega.id,
                 tipo: 'pago',
                 monto: cobradoNum,
-                forma_pago: forma_pago || 'efectivo',
-                anotaciones: anotaciones || 'Cobro realizado por operario en punto de entrega',
+                forma_pago: formaPagoFinal,
+                comprobante_ref: comprobante_ref || null,
+                anotaciones: anotaciones_cobro || anotaciones || 'Cobro opcional registrado durante la entrega',
                 registrado_por_id: req.user.id,
                 fecha_movimiento: new Date(),
               },
@@ -344,7 +374,9 @@ router.post('/entregas/:id/registrar', async (req, res) => {
             deltaSaldo -= cobradoNum;
           }
 
-          const deltaEnvases = Number(envases_entregados || 0) - Number(envases_devueltos || 0);
+          const deltaEnvases = wasAlreadyDelivered
+            ? 0
+            : Number(envases_entregados || 0) - Number(envases_devueltos || 0);
           await cliente.update(
             {
               saldo_cuenta_corriente: Math.round((Number(cliente.saldo_cuenta_corriente || 0) + deltaSaldo) * 100) / 100,
@@ -368,7 +400,12 @@ router.post('/entregas/:id/registrar', async (req, res) => {
       }
     );
 
-    return res.json({ entrega: updated, distancia_destino_m: distanciaM });
+    return res.json({
+      entrega: updated,
+      distancia_destino_m: distanciaM,
+      cobro_registrado: cobradoNum > 0,
+      monto_cobrado: cobradoNum,
+    });
   } catch (err) {
     console.error('[POST /api/operario/entregas/:id/registrar Error]:', err);
     return res.status(500).json({ error: err.message });

@@ -8,7 +8,9 @@ Bienvenido a **Gestión de Entregas (GE)**, la plataforma diseñada para adminis
 
 Al ingresar a la aplicación verás la pantalla de inicio de sesión. Podés entrar con tu **correo electrónico y contraseña**, o con tu cuenta de **Google** si tu empresa la tiene vinculada.
 
-> **Tip visual:** En la esquina superior derecha siempre tenés el botón de **Luna / Sol** para alternar entre **Modo Claro** y **Modo Oscuro**, y el botón **Sugerencias (Feedback)** para enviar ideas o reportar cualquier inconveniente. Además, desde la esquina superior izquierda podés **achicar o expandir el menú lateral** (modo íconos en computadora o menú deslizable en celular/tablet) para ganar espacio de trabajo en mapas y tablas.
+> **Navegación y Perfil:** En la esquina superior izquierda tenés el botón **Menú (sándwich)** para desplegar el menú lateral tipo drawer (que podés volver a cerrar desde el ícono interno del propio panel). En la esquina superior derecha tenés el botón de **Luna / Sol** para alternar entre **Modo Claro** y **Modo Oscuro**, y tu **avatar circular de usuario**, desde donde se despliegan tus datos, **Cambiar contraseña**, **Notificaciones Push**, **Sugerencias y Feedback**, **Vista App Operario** y **Cerrar sesión**.
+
+![Menú lateral tipo drawer abierto](screenshots/drawer-open.png)
 
 ![Pantalla de inicio de sesión](screenshots/login.png)
 
@@ -37,11 +39,17 @@ Al ingresar como Administrador o SysAdmin, lo primero que ves es el **Tablero Pr
 
 En la sección **Clientes y QR**:
 1. Podés dar de alta nuevos clientes, indicar su dirección, piso/depto, referencias de llegada y marcar su ubicación exacta haciendo clic en el mapa.
-2. Podés asignarle un **Plan o Abono** y su **Punto de Despacho** habitual.
+2. Podés asignarle un **Plan o Abono** principal y su **Punto de Despacho** habitual, además de gestionar múltiples asignaciones desde el botón **"Planes / Prod."**:
+   - **Múltiples planes (incluso repitiendo el mismo plan)** y **productos individuales con cantidad**.
+   - Registro automático de **fecha y hora exacta** en que se realizó cada asignación.
+   - **Pausar hasta una fecha** (el sistema omite temporalmente esa asignación al generar agendas y facturar abonos, y podés reanudarla con un clic).
+   - **Vencimiento por fecha límite**: si un plan ya posee su propia fecha de vigencia (`vigente_hasta`) y también definís un vencimiento en la asignación, rige automáticamente **la fecha que se cumpla primero**.
 3. Tocando el botón **QR** de cada cliente se genera su **Código QR único**. Podés descargarlo como imagen o imprimirlo para entregárselo al cliente (por ejemplo pegado en su dispenser o puerta).
 4. Además contás con **"Imprimir Etiquetas QR"** para imprimir en una sola hoja las credenciales QR de toda la cartera de clientes, y **"Exportar CSV"** para abrir la lista en Excel.
 
 ![Listado de clientes y modal de QR único](screenshots/clientes-qr.png)
+
+![Gestión de múltiples planes, productos, pausas y vencimientos por cliente](screenshots/clientes-asignaciones.png)
 
 ![Grilla imprimible de etiquetas QR](screenshots/etiquetas-qr.png)
 

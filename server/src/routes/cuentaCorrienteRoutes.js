@@ -2,12 +2,14 @@ const express = require('express');
 const { withAudit } = require('../config/sequelize');
 const {
   Cliente,
+  ClienteAsignacion,
   MovimientoCuentaCorriente,
   Usuario,
   ConfiguracionEmpresa,
   PlanPromocion,
 } = require('../models');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { evaluateAssignment, todayIsoDate } = require('../services/asignacionService');
 const emailService = require('../services/emailService');
 
 const router = express.Router();
@@ -126,10 +128,19 @@ router.post('/facturar-abonos', async (req, res) => {
       return res.status(400).json({ error: 'Formato de período inválido. Use AAAA-MM (ej: 2026-12).' });
     }
 
-    const refCodigo = `ABONO-${periodo}`;
+    const today = todayIsoDate();
+    const refDateStr = today.startsWith(periodo) ? today : `${periodo}-01`;
+    const refCodigoFallback = `ABONO-${periodo}`;
     const clientes = await Cliente.findAll({
       where: { activo: true },
-      include: [{ model: PlanPromocion, as: 'plan' }],
+      include: [
+        { model: PlanPromocion, as: 'plan' },
+        {
+          model: ClienteAsignacion,
+          as: 'asignaciones',
+          include: [{ model: PlanPromocion, as: 'plan' }],
+        },
+      ],
     });
 
     const summary = await withAudit(
@@ -140,12 +151,65 @@ router.post('/facturar-abonos', async (req, res) => {
         let montoTotal = 0;
 
         for (const cli of clientes) {
+          const asignaciones = cli.asignaciones || [];
+
+          if (asignaciones.length > 0) {
+            const planesActivos = asignaciones.filter(
+              (a) =>
+                a.tipo === 'plan' &&
+                a.plan &&
+                a.plan.tipo === 'plan' &&
+                Number(a.plan.precio) > 0 &&
+                evaluateAssignment(a, refDateStr).estado_efectivo === 'activo'
+            );
+
+            let saldoAcumulado = Number(cli.saldo_cuenta_corriente || 0);
+            let huboFacturacionCliente = false;
+
+            for (const asig of planesActivos) {
+              const refAsig = `ABONO-${periodo}-${asig.id.slice(0, 8)}`;
+              const yaFacturado = await MovimientoCuentaCorriente.findOne({
+                where: { cliente_id: cli.id, comprobante_ref: refAsig },
+                transaction,
+              });
+              if (yaFacturado) {
+                omitidos++;
+                continue;
+              }
+
+              const cant = Math.max(1, Number(asig.cantidad || 1));
+              const precio = Math.round(Number(asig.plan.precio) * cant * 100) / 100;
+              await MovimientoCuentaCorriente.create(
+                {
+                  cliente_id: cli.id,
+                  tipo: 'cargo',
+                  monto: precio,
+                  comprobante_ref: refAsig,
+                  anotaciones: `Abono mensual ${periodo} - ${asig.plan.nombre}${cant > 1 ? ` x${cant}` : ''}`,
+                  registrado_por_id: req.user.id,
+                  fecha_movimiento: new Date(),
+                },
+                { transaction }
+              );
+
+              saldoAcumulado = Math.round((saldoAcumulado + precio) * 100) / 100;
+              huboFacturacionCliente = true;
+              facturados++;
+              montoTotal += precio;
+            }
+
+            if (huboFacturacionCliente) {
+              await cli.update({ saldo_cuenta_corriente: saldoAcumulado }, { transaction });
+            }
+            continue;
+          }
+
           if (!cli.plan || !cli.plan.activo || cli.plan.tipo !== 'plan' || Number(cli.plan.precio) <= 0) {
             continue;
           }
 
           const yaFacturado = await MovimientoCuentaCorriente.findOne({
-            where: { cliente_id: cli.id, comprobante_ref: refCodigo },
+            where: { cliente_id: cli.id, comprobante_ref: refCodigoFallback },
             transaction,
           });
           if (yaFacturado) {
@@ -159,7 +223,7 @@ router.post('/facturar-abonos', async (req, res) => {
               cliente_id: cli.id,
               tipo: 'cargo',
               monto: precio,
-              comprobante_ref: refCodigo,
+              comprobante_ref: refCodigoFallback,
               anotaciones: `Abono mensual ${periodo} - ${cli.plan.nombre}`,
               registrado_por_id: req.user.id,
               fecha_movimiento: new Date(),

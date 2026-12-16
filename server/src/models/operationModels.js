@@ -275,8 +275,78 @@ const AgendaReparto = sequelize.define(
   }
 );
 
+const ClienteAsignacion = sequelize.define(
+  'ClienteAsignacion',
+  {
+    id: {
+      type: DataTypes.UUID,
+      defaultValue: DataTypes.UUIDV4,
+      primaryKey: true,
+    },
+    cliente_id: {
+      type: DataTypes.UUID,
+      allowNull: false,
+    },
+    tipo: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      validate: { isIn: [['plan', 'producto']] },
+    },
+    plan_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    producto_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    cantidad: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+    asignado_at: {
+      type: DataTypes.DATE,
+      allowNull: false,
+      defaultValue: DataTypes.NOW,
+    },
+    asignado_por_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    pausado_hasta: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
+    fecha_vencimiento: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
+    activo: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    notas: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+  },
+  {
+    tableName: 'cliente_asignaciones',
+    indexes: [
+      { fields: ['cliente_id'] },
+      { fields: ['tipo'] },
+      { fields: ['plan_id'] },
+      { fields: ['producto_id'] },
+      { fields: ['activo'] },
+    ],
+  }
+);
+
 module.exports = {
   Cliente,
+  ClienteAsignacion,
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
