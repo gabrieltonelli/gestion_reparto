@@ -112,6 +112,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     const hasTodayAgenda = (await page.getByText(todayIso).count()) > 0;
     if (!hasTodayAgenda) {
       await page.getByRole('button', { name: /Programar Salida/i }).click();
+      await page.getByLabel('Fecha de inicio').fill(todayIso);
       await page.getByRole('button', { name: /Generar Agenda/i }).click();
       await expect(page.getByText(todayIso).first()).toBeVisible();
     }
@@ -394,5 +395,126 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
       await targetItem.getByRole('button', { name: /Eliminar asignación/i }).click();
       await expect(targetItem).toHaveCount(0);
     }
+  });
+
+  test('7. Agenda cíclica estilo Google Calendar, vista Calendario Mensual y envío de Resumen a Operarios', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Administrador de Gestión/i }).click();
+    await page.waitForURL('**/gestion');
+
+    await navigateDrawer(page, /Agenda Reparto/i);
+    await expect(page.getByText(/Agenda de Reparto y Despacho/i)).toBeVisible();
+
+    // Limpieza previa de cualquier agenda E2E remanente de corridas anteriores
+    await page.evaluate(async () => {
+      const res = await fetch('/api/gestion/agenda', { credentials: 'include' });
+      const data = await res.json();
+      const seriesCleaned = new Set();
+      for (const ag of data.agendas || []) {
+        if ((ag.observaciones || '').startsWith('E2E ')) {
+          if (ag.serie?.id && !seriesCleaned.has(ag.serie.id)) {
+            seriesCleaned.add(ag.serie.id);
+            await fetch(`/api/gestion/agenda/series/${ag.serie.id}`, { method: 'DELETE', credentials: 'include' });
+          }
+          await fetch(`/api/gestion/agenda/${ag.id}`, { method: 'DELETE', credentials: 'include' });
+        }
+      }
+    });
+
+    // 1) Programación cíclica por defecto (Semanal) -> cambiar a Mensual ordinal (1er Lunes)
+    await page.getByRole('button', { name: /Programar Salida/i }).click();
+    const progDialog = page.getByRole('dialog', { name: /Programar agenda de reparto/i });
+    await expect(progDialog).toBeVisible();
+
+    // Verificar bloqueo de scroll del fondo y que click fuera del modal no lo cierra
+    const lockStateOpen = await page.evaluate(() => ({
+      hasClass: document.documentElement.classList.contains('ge-modal-open'),
+      bodyOverflow: getComputedStyle(document.body).overflow,
+    }));
+    expect(lockStateOpen.hasClass).toBe(true);
+    expect(lockStateOpen.bodyOverflow).toBe('hidden');
+    await progDialog.click({ position: { x: 8, y: 8 } });
+    await expect(progDialog).toBeVisible();
+
+    await expect(progDialog.getByRole('button', { name: /Cíclica \(recurrente\)/i })).toHaveAttribute('aria-pressed', 'true');
+    await expect(progDialog.getByLabel('Periodicidad')).toHaveValue('semanal');
+
+    await progDialog.getByLabel('Periodicidad').selectOption('mensual');
+    await progDialog.getByLabel('Variación mensual').selectOption('ordinal_semana');
+    await progDialog.getByLabel('Ordinal de semana').selectOption('1');
+    await progDialog.getByLabel('Día de semana mensual').selectOption('1');
+    await progDialog.getByLabel('Tipo de finalización').selectOption('ocurrencias');
+    await progDialog.getByLabel('Cantidad de salidas').fill('2');
+    await progDialog.getByLabel('Observaciones de agenda').fill('E2E Serie Mensual');
+    await progDialog.getByRole('button', { name: /Generar Agenda/i }).click();
+
+    await expect(page.getByText(/Agenda cíclica programada/i)).toBeVisible();
+    await expect(page.getByText(/El 1er lunes del mes/i).first()).toBeVisible();
+
+    // 2) Programación por única vez en fecha futura dentro del mes actual
+    await page.getByRole('button', { name: /Programar Salida/i }).click();
+    await progDialog.getByRole('button', { name: /Por única vez/i }).click();
+    await expect(progDialog.getByRole('button', { name: /Por única vez/i })).toHaveAttribute('aria-pressed', 'true');
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
+    const singleDate = `${currentYear}-${currentMonth}-28`;
+    await progDialog.getByLabel('Fecha de inicio').fill(singleDate);
+    await progDialog.getByLabel('Observaciones de agenda').fill('E2E Salida Unica');
+    await progDialog.getByRole('button', { name: /Generar Agenda/i }).click();
+
+    await expect(page.getByText(new RegExp(`Salida única programada para el ${singleDate}`, 'i'))).toBeVisible();
+
+    // 3) Cambiar a Calendario mensual y verificar navegación entre meses + botón Hoy
+    await page.getByRole('tab', { name: /Calendario mensual/i }).click();
+    const calGrid = page.getByRole('grid', { name: /Calendario mensual de reparto/i });
+    await expect(calGrid).toBeVisible();
+    await expect(calGrid.getByText('Lun', { exact: true })).toBeVisible();
+    await expect(calGrid.getByText('Dom', { exact: true })).toBeVisible();
+
+    const monthTitleLocator = page.getByTestId('calendar-month-title');
+    const initialMonthTitle = (await monthTitleLocator.innerText()).trim();
+    await shot(page, 'agenda-calendario.png');
+
+    await page.getByRole('button', { name: /Mes siguiente/i }).click();
+    await expect(monthTitleLocator).not.toHaveText(initialMonthTitle);
+    await page.getByRole('button', { name: /^Hoy$/i }).click();
+    await expect(monthTitleLocator).toHaveText(initialMonthTitle);
+
+    // 4) Resumen Semanal y Mensual a Operarios
+    await page.getByRole('button', { name: /Resumen a Operarios/i }).click();
+    const resDialog = page.getByRole('dialog', { name: /Resumen de reparto para operarios/i });
+    await expect(resDialog).toBeVisible();
+    await expect(resDialog.getByText(/Período: Semana del/i)).toBeVisible();
+
+    await resDialog.getByRole('button', { name: /^Mensual$/i }).click();
+    await expect(resDialog.getByText(/Carlos Méndez/i)).toBeVisible();
+    await expect(resDialog.getByRole('link', { name: /WhatsApp/i }).first()).toBeVisible();
+    await shot(page, 'agenda-resumen-operario.png');
+
+    await resDialog.getByRole('button', { name: /Enviar Resumen/i }).click();
+    await expect(resDialog.getByText(/Resumen mensual enviado a \d+ operario/i)).toBeVisible();
+    await resDialog.getByRole('button', { name: /Cerrar resumen operarios/i }).click();
+    await expect(resDialog).toHaveCount(0);
+
+    const lockStateClosed = await page.evaluate(() => document.documentElement.classList.contains('ge-modal-open'));
+    expect(lockStateClosed).toBe(false);
+
+    // Limpieza final de datos E2E creados en este test
+    await page.evaluate(async () => {
+      const res = await fetch('/api/gestion/agenda', { credentials: 'include' });
+      const data = await res.json();
+      const seriesCleaned = new Set();
+      for (const ag of data.agendas || []) {
+        if ((ag.observaciones || '').startsWith('E2E ')) {
+          if (ag.serie?.id && !seriesCleaned.has(ag.serie.id)) {
+            seriesCleaned.add(ag.serie.id);
+            await fetch(`/api/gestion/agenda/series/${ag.serie.id}`, { method: 'DELETE', credentials: 'include' });
+          }
+          await fetch(`/api/gestion/agenda/${ag.id}`, { method: 'DELETE', credentials: 'include' });
+        }
+      }
+    });
   });
 });

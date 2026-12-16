@@ -68,10 +68,14 @@ En **Recorridos (M:N)** podés armar las rutas de trabajo (por ejemplo *Ruta Cen
 
 ## 5. Agenda de Reparto
 
-En **Agenda Reparto** programás las salidas por fecha:
-1. Tocás **"Programar Salida"**, elegís la fecha, el recorrido y el operario responsable.
-2. El sistema genera automáticamente todas las entregas del día en orden (y podés reordenar las pendientes con **"Optimizar Paradas"**).
-3. A medida que el repartidor avanza en la calle, ves en tiempo real qué entregas están pendientes o completadas, cuánto se cobró, su **número de recibo y firma digital** del cliente, y podés **Reprogramar** entregas pendientes o ausentes a otra fecha con un clic.
+En **Agenda Reparto** programás y seguís las salidas de tus repartidores desde dos vistas complementarias:
+- **Lista por fechas** y **Calendario mensual**: alterná en la parte superior con un clic. En el modo calendario podés navegar entre meses (**Mes anterior**, **Hoy**, **Mes siguiente**), crear salidas desde cualquier día con **`+`**, y seleccionar una fecha para ver el detalle completo de sus paradas.
+- **Programación Cíclica o por Única Vez (estilo Google Calendar)**:
+  1. Al tocar **"Programar Salida"**, podés elegir **Cíclica (recurrente)** (opción por defecto) o **Por única vez**.
+  2. En modalidad cíclica elegís la **periodicidad** (*Diaria*, *Semanal* por defecto, *Quincenal*, *Mensual* o *Anual*), el intervalo, los días de la semana (`Lun` a `Dom`), la variación mensual/anual (**por número de día** o **por día de la semana en el mes**, por ej. *el 1er lunes de cada mes*) y cómo finaliza (*Sin fecha límite*, *Hasta una fecha* o *Después de N salidas*).
+  3. El sistema materializa automáticamente todas las paradas según los planes y productos activos de cada cliente y te permite cancelar futuras salidas de una serie con **"Cancelar serie"**.
+- **Resumen Semanal o Mensual a Operarios**: tocando **"Resumen a Operarios"** elegís un operario (o todos) y el período (**Semanal** o **Mensual**), previsualizás sus salidas y paradas y podés enviar el cronograma por **Email**, **Notificación Push** o abrirlo listo para **WhatsApp**.
+- En la ejecución diaria ves el estado de cada parada, cuánto se cobró, su **número de recibo y firma digital**, podés reordenar pendientes con **"Optimizar Paradas"** o **Reprogramar** a otra fecha con un clic.
 
 ![Agenda diaria de reparto](screenshots/agenda.png)
 

@@ -10,6 +10,7 @@ import CambiarPasswordPage from './pages/CambiarPasswordPage';
 import ClienteQRPage from './pages/public/ClienteQRPage';
 
 import GestorLayout from './components/GestorLayout';
+import ModalScrollGuard from './components/ModalScrollGuard';
 import DashboardPage from './pages/gestion/DashboardPage';
 import LiveMapPage from './pages/gestion/LiveMapPage';
 import ClientesPage from './pages/gestion/ClientesPage';
@@ -57,6 +58,7 @@ function RootRedirect() {
 export default function App() {
   return (
     <ThemeProvider>
+      <ModalScrollGuard />
       <AuthProvider>
         <BrowserRouter>
           <Routes>

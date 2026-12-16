@@ -12,6 +12,7 @@ const {
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
+  AgendaSerie,
   AgendaReparto,
 } = require('./operationModels');
 const {
@@ -79,7 +80,13 @@ Recorrido.hasMany(RecorridoCliente, { foreignKey: 'recorrido_id', as: 'paradas' 
 RecorridoCliente.belongsTo(Recorrido, { foreignKey: 'recorrido_id', as: 'recorrido' });
 RecorridoCliente.belongsTo(Cliente, { foreignKey: 'cliente_id', as: 'cliente' });
 
-// Agenda y Entregas
+// Agenda, Series Cíclicas y Entregas
+AgendaSerie.belongsTo(Recorrido, { foreignKey: 'recorrido_id', as: 'recorrido' });
+AgendaSerie.belongsTo(Usuario, { foreignKey: 'operario_id', as: 'operario' });
+AgendaSerie.belongsTo(PuntoDespacho, { foreignKey: 'punto_despacho_id', as: 'puntoDespacho' });
+AgendaSerie.hasMany(AgendaReparto, { foreignKey: 'serie_id', as: 'agendas' });
+AgendaReparto.belongsTo(AgendaSerie, { foreignKey: 'serie_id', as: 'serie' });
+
 AgendaReparto.belongsTo(Recorrido, { foreignKey: 'recorrido_id', as: 'recorrido' });
 Recorrido.hasMany(AgendaReparto, { foreignKey: 'recorrido_id', as: 'agendas' });
 
@@ -132,6 +139,7 @@ module.exports = {
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
+  AgendaSerie,
   AgendaReparto,
   Entrega,
   MovimientoCuentaCorriente,

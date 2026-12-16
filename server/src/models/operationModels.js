@@ -220,6 +220,120 @@ const RecorridoCliente = sequelize.define(
   }
 );
 
+const AgendaSerie = sequelize.define(
+  'AgendaSerie',
+  {
+    id: {
+      type: DataTypes.UUID,
+      defaultValue: DataTypes.UUIDV4,
+      primaryKey: true,
+    },
+    recorrido_id: {
+      type: DataTypes.UUID,
+      allowNull: false,
+    },
+    operario_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    punto_despacho_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    fecha_inicio: {
+      type: DataTypes.DATEONLY,
+      allowNull: false,
+    },
+    hora_inicio: {
+      type: DataTypes.STRING(10),
+      allowNull: false,
+      defaultValue: '08:00',
+    },
+    hora_fin: {
+      type: DataTypes.STRING(10),
+      allowNull: false,
+      defaultValue: '13:30',
+    },
+    periodicidad: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: 'semanal',
+      validate: { isIn: [['diaria', 'semanal', 'quincenal', 'mensual', 'anual']] },
+    },
+    intervalo: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+    dias_semana: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+    },
+    modo_mensual: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+      validate: { isIn: [['dia_mes', 'ordinal_semana']] },
+    },
+    dia_mes: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    ordinal_semana: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    dia_semana_mensual: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    mes_anual: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    fin_tipo: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: 'nunca',
+      validate: { isIn: [['nunca', 'fecha', 'ocurrencias']] },
+    },
+    fecha_fin: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
+    max_ocurrencias: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    descripcion_regla: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    observaciones: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    activa: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    creado_por_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+  },
+  {
+    tableName: 'agenda_series',
+    indexes: [
+      { fields: ['recorrido_id'] },
+      { fields: ['operario_id'] },
+      { fields: ['activa'] },
+      { fields: ['fecha_inicio'] },
+    ],
+  }
+);
+
 const AgendaReparto = sequelize.define(
   'AgendaReparto',
   {
@@ -227,6 +341,10 @@ const AgendaReparto = sequelize.define(
       type: DataTypes.UUID,
       defaultValue: DataTypes.UUIDV4,
       primaryKey: true,
+    },
+    serie_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
     },
     fecha: {
       type: DataTypes.DATEONLY,
@@ -266,6 +384,7 @@ const AgendaReparto = sequelize.define(
   {
     tableName: 'agenda_reparto',
     indexes: [
+      { fields: ['serie_id'] },
       { fields: ['fecha'] },
       { fields: ['recorrido_id'] },
       { fields: ['operario_id'] },
@@ -350,5 +469,6 @@ module.exports = {
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
+  AgendaSerie,
   AgendaReparto,
 };

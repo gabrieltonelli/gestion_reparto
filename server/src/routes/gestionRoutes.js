@@ -14,6 +14,7 @@ const {
   Recorrido,
   RecorridoOperario,
   RecorridoCliente,
+  AgendaSerie,
   AgendaReparto,
   Entrega,
   Auditoria,
@@ -22,7 +23,13 @@ const { requireAuth, requireRole, serializeSafeUser } = require('../middlewares/
 const { optimizeStops } = require('../services/routeOptimizer');
 const { generateTempPassword, syncSupabasePassword } = require('../services/passwordService');
 const { evaluateAssignment, serializeClienteWithAssignments } = require('../services/asignacionService');
+const {
+  generateRecurrenceDates,
+  describeRecurrenceRule,
+  computePeriodRange,
+} = require('../services/recurrenceService');
 const emailService = require('../services/emailService');
+const pushService = require('../services/pushService');
 
 const ASIGNACIONES_INCLUDE = {
   model: ClienteAsignacion,
@@ -912,13 +919,172 @@ router.post('/recorridos/:id/optimizar', async (req, res) => {
 });
 
 // =============================================================================
-// AGENDA DE REPARTO
+// AGENDA DE REPARTO (ÚNICA, CÍCLICA, CALENDARIO Y RESUMEN A OPERARIOS)
 // =============================================================================
+function buildEntregaPayloadForParada(parada, fecha) {
+  const clienteAsigs = parada.cliente?.asignaciones || [];
+  let detalleItems = [];
+  let montoTotal = 0;
+  let notaParada = parada.notas_parada || null;
+
+  if (clienteAsigs.length > 0) {
+    const activas = clienteAsigs.filter(
+      (a) => evaluateAssignment(a, fecha).estado_efectivo === 'activo'
+    );
+
+    for (const asig of activas) {
+      const cantAsig = Math.max(1, Number(asig.cantidad || 1));
+      if (asig.tipo === 'plan' && asig.plan) {
+        const plan = asig.plan;
+        const prod = plan.producto;
+        if (prod) {
+          const qty = cantAsig * Math.max(1, Number(plan.cantidad_incluida || 1));
+          const unitPrice = Number(prod.precio_unitario || 0);
+          detalleItems.push({
+            producto_id: prod.id,
+            nombre: `${prod.nombre} (${plan.nombre})`,
+            cantidad: qty,
+            precio_unitario: unitPrice,
+            origen: 'plan',
+            asignacion_id: asig.id,
+          });
+        } else {
+          detalleItems.push({
+            producto_id: null,
+            nombre: plan.nombre,
+            cantidad: cantAsig,
+            precio_unitario: Number(plan.precio || 0),
+            origen: 'plan',
+            asignacion_id: asig.id,
+          });
+        }
+      } else if (asig.tipo === 'producto' && asig.producto) {
+        const prod = asig.producto;
+        detalleItems.push({
+          producto_id: prod.id,
+          nombre: prod.nombre,
+          cantidad: cantAsig,
+          precio_unitario: Number(prod.precio_unitario || 0),
+          origen: 'producto',
+          asignacion_id: asig.id,
+        });
+      }
+    }
+
+    montoTotal =
+      Math.round(
+        detalleItems.reduce((acc, it) => acc + Number(it.cantidad) * Number(it.precio_unitario), 0) * 100
+      ) / 100;
+
+    if (detalleItems.length === 0 && !notaParada) {
+      notaParada = 'Sin planes ni productos activos para la fecha (pausados o vencidos)';
+    }
+  } else {
+    const prod = parada.cliente?.plan?.producto;
+    const precio = prod ? Number(prod.precio_unitario || 4500) : 4500;
+    detalleItems = prod
+      ? [{ producto_id: prod.id, nombre: prod.nombre, cantidad: 1, precio_unitario: precio }]
+      : [];
+    montoTotal = precio;
+  }
+
+  return { detalleItems, montoTotal, notaParada };
+}
+
+async function buildOperariosResumen({ operario_id, periodo = 'semanal', fecha_ref, mes } = {}) {
+  const { periodo: normalizedPeriodo, desde, hasta, label } = computePeriodRange({
+    periodo,
+    fecha_ref,
+    mes,
+  });
+
+  const userWhere = { rol: 'operario', habilitado: true };
+  if (operario_id && operario_id !== 'todos') {
+    userWhere.id = operario_id;
+  }
+
+  const operarios = await Usuario.findAll({
+    where: userWhere,
+    attributes: ['id', 'nombre_completo', 'email', 'telefono', 'vehiculo_info'],
+    order: [['nombre_completo', 'ASC']],
+  });
+
+  const agendas = await AgendaReparto.findAll({
+    where: {
+      fecha: { [Op.between]: [desde, hasta] },
+      estado: { [Op.ne]: 'cancelada' },
+      ...(operario_id && operario_id !== 'todos'
+        ? { operario_id }
+        : { operario_id: { [Op.ne]: null } }),
+    },
+    include: [
+      { model: Recorrido, as: 'recorrido', attributes: ['id', 'nombre', 'zona', 'color_hex'] },
+      { model: PuntoDespacho, as: 'puntoDespacho', attributes: ['id', 'nombre'] },
+      {
+        model: Entrega,
+        as: 'entregas',
+        include: [{ model: Cliente, as: 'cliente', attributes: ['id', 'nombre_completo', 'direccion'] }],
+      },
+    ],
+    order: [
+      ['fecha', 'ASC'],
+      ['hora_inicio', 'ASC'],
+      [{ model: Entrega, as: 'entregas' }, 'orden', 'ASC'],
+    ],
+  });
+
+  const agendasPorOperario = new Map();
+  for (const ag of agendas) {
+    if (!ag.operario_id) continue;
+    if (!agendasPorOperario.has(ag.operario_id)) {
+      agendasPorOperario.set(ag.operario_id, []);
+    }
+    agendasPorOperario.get(ag.operario_id).push(ag.toJSON());
+  }
+
+  const resumenes = operarios.map((op) => {
+    const lista = agendasPorOperario.get(op.id) || [];
+    const totalSalidas = lista.length;
+    const totalParadas = lista.reduce((acc, a) => acc + (a.entregas?.length || 0), 0);
+    const lineas = lista.map(
+      (a) =>
+        `• ${a.fecha} (${a.hora_inicio || '08:00'}-${a.hora_fin || '13:30'}): ${a.recorrido?.nombre || 'Recorrido'} [${a.entregas?.length || 0} paradas]`
+    );
+    const textoWhatsapp = [
+      `Hola ${op.nombre_completo}, tu resumen ${normalizedPeriodo === 'mensual' ? 'mensual' : 'semanal'} de reparto (${desde} al ${hasta}):`,
+      `Salidas: ${totalSalidas} · Paradas totales: ${totalParadas}`,
+      ...lineas,
+    ].join('\n');
+
+    return {
+      operario: op.toJSON(),
+      total_salidas: totalSalidas,
+      total_paradas: totalParadas,
+      agendas: lista,
+      texto_whatsapp: textoWhatsapp,
+    };
+  });
+
+  return { periodo: normalizedPeriodo, desde, hasta, label, resumenes };
+}
+
 router.get('/agenda', async (req, res) => {
   const where = {};
   if (req.query.fecha) {
     where.fecha = req.query.fecha;
+  } else if (req.query.desde || req.query.hasta) {
+    where.fecha = {};
+    if (req.query.desde) where.fecha[Op.gte] = req.query.desde;
+    if (req.query.hasta) where.fecha[Op.lte] = req.query.hasta;
   }
+  if (req.query.operario_id) {
+    where.operario_id = req.query.operario_id;
+  }
+  if (req.query.recorrido_id) {
+    where.recorrido_id = req.query.recorrido_id;
+  }
+
+  const useAscOrder = Boolean(req.query.desde || req.query.hasta);
   const agendas = await AgendaReparto.findAll({
     where,
     include: [
@@ -926,24 +1092,171 @@ router.get('/agenda', async (req, res) => {
       { model: Usuario, as: 'operario', attributes: ['id', 'nombre_completo', 'email', 'vehiculo_info'] },
       { model: PuntoDespacho, as: 'puntoDespacho', attributes: ['id', 'nombre'] },
       {
+        model: AgendaSerie,
+        as: 'serie',
+        attributes: ['id', 'periodicidad', 'intervalo', 'descripcion_regla', 'fin_tipo', 'fecha_fin', 'activa'],
+      },
+      {
         model: Entrega,
         as: 'entregas',
         include: [{ model: Cliente, as: 'cliente', attributes: ['id', 'codigo_cliente', 'nombre_completo', 'direccion', 'lat', 'lng'] }],
       },
     ],
     order: [
-      ['fecha', 'DESC'],
+      ['fecha', useAscOrder ? 'ASC' : 'DESC'],
       [{ model: Entrega, as: 'entregas' }, 'orden', 'ASC'],
     ],
   });
   return res.json({ agendas });
 });
 
+router.get('/agenda/resumen-operario', async (req, res) => {
+  try {
+    const data = await buildOperariosResumen({
+      operario_id: req.query.operario_id,
+      periodo: req.query.periodo || 'semanal',
+      fecha_ref: req.query.fecha_ref,
+      mes: req.query.mes,
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/agenda/resumen-operario/enviar', async (req, res) => {
+  try {
+    const {
+      operario_id = 'todos',
+      periodo = 'semanal',
+      fecha_ref,
+      mes,
+      enviar_email = true,
+      enviar_push = true,
+    } = req.body;
+
+    const data = await buildOperariosResumen({ operario_id, periodo, fecha_ref, mes });
+    const targets =
+      operario_id && operario_id !== 'todos'
+        ? data.resumenes
+        : data.resumenes.filter((r) => r.total_salidas > 0);
+
+    if (targets.length === 0) {
+      return res.json({
+        ok: true,
+        ...data,
+        enviados: 0,
+        resultados: [],
+        message: `No hay salidas asignadas a operarios para el período ${data.label}.`,
+      });
+    }
+
+    const resultados = [];
+    for (const item of targets) {
+      let emailResult = null;
+      let pushResult = null;
+
+      if (enviar_email && item.operario.email) {
+        try {
+          emailResult = await emailService.sendResumenOperario({
+            operario: item.operario,
+            periodo: data.periodo,
+            desde: data.desde,
+            hasta: data.hasta,
+            labelPeriodo: data.label,
+            agendas: item.agendas,
+          });
+        } catch (mailErr) {
+          emailResult = { ok: false, error: mailErr.message };
+        }
+      }
+
+      if (enviar_push) {
+        pushResult = await pushService.sendPushToUser(item.operario.id, {
+          title: `Resumen ${data.periodo === 'mensual' ? 'mensual' : 'semanal'} de reparto`,
+          body: `${item.total_salidas} salidas y ${item.total_paradas} paradas (${data.desde} al ${data.hasta}).`,
+          url: '/operario',
+          tag: `resumen-${data.periodo}`,
+        });
+      }
+
+      resultados.push({
+        operario_id: item.operario.id,
+        nombre_completo: item.operario.nombre_completo,
+        total_salidas: item.total_salidas,
+        total_paradas: item.total_paradas,
+        email: emailResult,
+        push: pushResult,
+      });
+    }
+
+    await withAudit(
+      {
+        ...req,
+        actionDesc: `Envío de resumen ${data.periodo} (${data.desde} a ${data.hasta}) a ${resultados.length} operario(s)`,
+      },
+      async () => {}
+    );
+
+    return res.json({
+      ok: true,
+      ...data,
+      enviados: resultados.length,
+      resultados,
+      message: `Resumen ${data.periodo} enviado a ${resultados.length} operario(s) (${data.desde} al ${data.hasta}).`,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.post('/agenda/generar', async (req, res) => {
   try {
-    const { fecha, recorrido_id, operario_id, hora_inicio, hora_fin, observaciones } = req.body;
+    const {
+      fecha,
+      recorrido_id,
+      operario_id,
+      hora_inicio,
+      hora_fin,
+      observaciones,
+      es_ciclica = false,
+      periodicidad = 'semanal',
+      intervalo = 1,
+      dias_semana = [],
+      modo_mensual = 'dia_mes',
+      dia_mes,
+      ordinal_semana,
+      dia_semana_mensual,
+      mes_anual,
+      fin_tipo = 'nunca',
+      fecha_fin,
+      max_ocurrencias,
+    } = req.body;
+
     if (!fecha || !recorrido_id) {
       return res.status(400).json({ error: 'Debe indicar fecha y recorrido.' });
+    }
+
+    const ruleConfig = {
+      es_ciclica: Boolean(es_ciclica),
+      fecha_inicio: fecha,
+      periodicidad,
+      intervalo: Math.max(1, parseInt(intervalo, 10) || 1),
+      dias_semana: Array.isArray(dias_semana) ? dias_semana : [],
+      modo_mensual,
+      dia_mes: dia_mes ? Number(dia_mes) : null,
+      ordinal_semana: ordinal_semana !== undefined && ordinal_semana !== '' ? Number(ordinal_semana) : null,
+      dia_semana_mensual:
+        dia_semana_mensual !== undefined && dia_semana_mensual !== '' ? Number(dia_semana_mensual) : null,
+      mes_anual: mes_anual ? Number(mes_anual) : null,
+      fin_tipo,
+      fecha_fin: fecha_fin || null,
+      max_ocurrencias: max_ocurrencias ? Number(max_ocurrencias) : null,
+    };
+
+    const fechas = generateRecurrenceDates(ruleConfig);
+    if (fechas.length === 0) {
+      return res.status(400).json({ error: 'No se generaron fechas válidas con la regla seleccionada.' });
     }
 
     const recorrido = await Recorrido.findByPk(recorrido_id, {
@@ -966,111 +1279,167 @@ router.post('/agenda/generar', async (req, res) => {
     });
     if (!recorrido) return res.status(404).json({ error: 'Recorrido no encontrado.' });
 
-    const createdAgenda = await withAudit(
-      { ...req, actionDesc: `Generación de agenda ${fecha} para recorrido ${recorrido.nombre}` },
+    const paradasOrdenadas = [...(recorrido.paradas || [])].sort((a, b) => a.orden - b.orden);
+    const descRegla = describeRecurrenceRule(ruleConfig);
+
+    const outcome = await withAudit(
+      {
+        ...req,
+        actionDesc: ruleConfig.es_ciclica
+          ? `Programación cíclica (${descRegla}) para recorrido ${recorrido.nombre}`
+          : `Generación de agenda ${fecha} para recorrido ${recorrido.nombre}`,
+      },
       async (transaction) => {
-        const agenda = await AgendaReparto.create(
-          {
-            fecha,
-            recorrido_id: recorrido.id,
-            operario_id: operario_id || null,
-            punto_despacho_id: recorrido.punto_despacho_id || null,
-            estado: 'programada',
-            hora_inicio: hora_inicio || '08:00',
-            hora_fin: hora_fin || '13:30',
-            observaciones: observaciones || null,
-          },
-          { transaction }
-        );
-
-        const paradasOrdenadas = [...(recorrido.paradas || [])].sort((a, b) => a.orden - b.orden);
-        for (const p of paradasOrdenadas) {
-          const clienteAsigs = p.cliente?.asignaciones || [];
-          let detalleItems = [];
-          let montoTotal = 0;
-          let notaParada = p.notas_parada || null;
-
-          if (clienteAsigs.length > 0) {
-            const activas = clienteAsigs.filter(
-              (a) => evaluateAssignment(a, fecha).estado_efectivo === 'activo'
-            );
-
-            for (const asig of activas) {
-              const cantAsig = Math.max(1, Number(asig.cantidad || 1));
-              if (asig.tipo === 'plan' && asig.plan) {
-                const plan = asig.plan;
-                const prod = plan.producto;
-                if (prod) {
-                  const qty = cantAsig * Math.max(1, Number(plan.cantidad_incluida || 1));
-                  const unitPrice = Number(prod.precio_unitario || 0);
-                  detalleItems.push({
-                    producto_id: prod.id,
-                    nombre: `${prod.nombre} (${plan.nombre})`,
-                    cantidad: qty,
-                    precio_unitario: unitPrice,
-                    origen: 'plan',
-                    asignacion_id: asig.id,
-                  });
-                } else {
-                  detalleItems.push({
-                    producto_id: null,
-                    nombre: plan.nombre,
-                    cantidad: cantAsig,
-                    precio_unitario: Number(plan.precio || 0),
-                    origen: 'plan',
-                    asignacion_id: asig.id,
-                  });
-                }
-              } else if (asig.tipo === 'producto' && asig.producto) {
-                const prod = asig.producto;
-                detalleItems.push({
-                  producto_id: prod.id,
-                  nombre: prod.nombre,
-                  cantidad: cantAsig,
-                  precio_unitario: Number(prod.precio_unitario || 0),
-                  origen: 'producto',
-                  asignacion_id: asig.id,
-                });
-              }
-            }
-
-            montoTotal =
-              Math.round(
-                detalleItems.reduce((acc, it) => acc + Number(it.cantidad) * Number(it.precio_unitario), 0) * 100
-              ) / 100;
-
-            if (detalleItems.length === 0 && !notaParada) {
-              notaParada = 'Sin planes ni productos activos para la fecha (pausados o vencidos)';
-            }
-          } else {
-            const prod = p.cliente?.plan?.producto;
-            const precio = prod ? Number(prod.precio_unitario || 4500) : 4500;
-            detalleItems = prod
-              ? [{ producto_id: prod.id, nombre: prod.nombre, cantidad: 1, precio_unitario: precio }]
-              : [];
-            montoTotal = precio;
-          }
-
-          await Entrega.create(
+        let serie = null;
+        if (ruleConfig.es_ciclica) {
+          serie = await AgendaSerie.create(
             {
-              agenda_id: agenda.id,
-              cliente_id: p.cliente_id,
+              recorrido_id: recorrido.id,
               operario_id: operario_id || null,
-              orden: p.orden,
-              estado: 'pendiente',
-              detalle_items: detalleItems,
-              monto_total: montoTotal,
-              monto_cobrado: 0,
-              anotaciones: notaParada,
+              punto_despacho_id: recorrido.punto_despacho_id || null,
+              fecha_inicio: fecha,
+              hora_inicio: hora_inicio || '08:00',
+              hora_fin: hora_fin || '13:30',
+              periodicidad: ruleConfig.periodicidad,
+              intervalo: ruleConfig.intervalo,
+              dias_semana: ruleConfig.dias_semana,
+              modo_mensual: ruleConfig.modo_mensual,
+              dia_mes: ruleConfig.dia_mes,
+              ordinal_semana: ruleConfig.ordinal_semana,
+              dia_semana_mensual: ruleConfig.dia_semana_mensual,
+              mes_anual: ruleConfig.mes_anual,
+              fin_tipo: ruleConfig.fin_tipo,
+              fecha_fin: ruleConfig.fecha_fin,
+              max_ocurrencias: ruleConfig.max_ocurrencias,
+              descripcion_regla: descRegla,
+              observaciones: observaciones || null,
+              activa: true,
+              creado_por_id: req.user.id,
             },
             { transaction }
           );
         }
-        return agenda;
+
+        const creadas = [];
+        let omitidas = 0;
+
+        for (const fechaItem of fechas) {
+          if (ruleConfig.es_ciclica) {
+            const existente = await AgendaReparto.findOne({
+              where: {
+                fecha: fechaItem,
+                recorrido_id: recorrido.id,
+                estado: { [Op.ne]: 'cancelada' },
+              },
+              transaction,
+            });
+            if (existente) {
+              omitidas++;
+              continue;
+            }
+          }
+
+          const agenda = await AgendaReparto.create(
+            {
+              serie_id: serie ? serie.id : null,
+              fecha: fechaItem,
+              recorrido_id: recorrido.id,
+              operario_id: operario_id || null,
+              punto_despacho_id: recorrido.punto_despacho_id || null,
+              estado: 'programada',
+              hora_inicio: hora_inicio || '08:00',
+              hora_fin: hora_fin || '13:30',
+              observaciones: observaciones || null,
+            },
+            { transaction }
+          );
+
+          for (const p of paradasOrdenadas) {
+            const { detalleItems, montoTotal, notaParada } = buildEntregaPayloadForParada(p, fechaItem);
+            await Entrega.create(
+              {
+                agenda_id: agenda.id,
+                cliente_id: p.cliente_id,
+                operario_id: operario_id || null,
+                orden: p.orden,
+                estado: 'pendiente',
+                detalle_items: detalleItems,
+                monto_total: montoTotal,
+                monto_cobrado: 0,
+                anotaciones: notaParada,
+              },
+              { transaction }
+            );
+          }
+
+          creadas.push(agenda);
+        }
+
+        return { serie, creadas, omitidas };
       }
     );
 
-    return res.status(201).json({ agenda: createdAgenda });
+    const message = ruleConfig.es_ciclica
+      ? `Agenda cíclica programada (${descRegla}): ${outcome.creadas.length} salida(s) creada(s)${
+          outcome.omitidas > 0 ? `, ${outcome.omitidas} ya existente(s)` : ''
+        }.`
+      : `Salida única programada para el ${fecha}.`;
+
+    return res.status(201).json({
+      agenda: outcome.creadas[0] || null,
+      agendas: outcome.creadas,
+      serie: outcome.serie,
+      total_creadas: outcome.creadas.length,
+      total_omitidas: outcome.omitidas,
+      message,
+    });
+  } catch (err) {
+    return res.status(err.message?.includes('AAAA-MM-DD') || err.message?.includes('anterior') ? 400 : 500).json({
+      error: err.message,
+    });
+  }
+});
+
+router.delete('/agenda/series/:id', async (req, res) => {
+  try {
+    const serie = await AgendaSerie.findByPk(req.params.id);
+    if (!serie) return res.status(404).json({ error: 'Serie cíclica no encontrada.' });
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const removed = await withAudit(
+      { ...req, actionDesc: `Cancelación de serie cíclica ${serie.id}` },
+      async (transaction) => {
+        await serie.update({ activa: false }, { transaction });
+        return AgendaReparto.destroy({
+          where: {
+            serie_id: serie.id,
+            estado: 'programada',
+            fecha: { [Op.gte]: todayStr },
+          },
+          transaction,
+        });
+      }
+    );
+
+    return res.json({
+      message: `Serie cíclica cancelada (${removed} salida(s) futura(s) programada(s) eliminada(s)).`,
+      removed,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/agenda/:id', async (req, res) => {
+  try {
+    const agenda = await AgendaReparto.findByPk(req.params.id);
+    if (!agenda) return res.status(404).json({ error: 'Agenda no encontrada.' });
+
+    await withAudit({ ...req, actionDesc: `Eliminación de agenda ${agenda.fecha}` }, async (transaction) => {
+      await agenda.destroy({ transaction });
+    });
+
+    return res.json({ message: `Agenda del ${agenda.fecha} eliminada.` });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

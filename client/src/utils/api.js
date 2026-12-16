@@ -18,7 +18,17 @@ export async function apiFetch(path, options = {}) {
   try {
     data = text ? JSON.parse(text) : {};
   } catch (e) {
-    data = { message: text };
+    if (/<html|<!doctype html/i.test(text)) {
+      const preMatch = text.match(/<pre>([\s\S]*?)<\/pre>/i);
+      const detail = preMatch ? preMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+      data = {
+        error: detail
+          ? `Servicio no disponible en el backend (${response.status}): ${detail}. Verificá que el backend esté actualizado y desplegado.`
+          : `Respuesta inesperada del servidor (HTTP ${response.status}). Verificá que el backend esté actualizado y en ejecución.`,
+      };
+    } else {
+      data = { message: text };
+    }
   }
 
   if (!response.ok) {

@@ -114,6 +114,12 @@ app.use('/api/push', pushRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/rendiciones', rendicionesRoutes);
 
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    error: `Endpoint no encontrado: ${req.method} ${req.originalUrl}`,
+  });
+});
+
 app.use((err, req, res, next) => {
   console.error('[Express Unhandled Error]:', err);
   const status = err.status || 500;

@@ -86,6 +86,7 @@ DECLARE
         'recorridos',
         'recorrido_operarios',
         'recorrido_clientes',
+        'agenda_series',
         'agenda_reparto',
         'entregas',
         'movimientos_cuenta_corriente',

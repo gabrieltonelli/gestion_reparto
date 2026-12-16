@@ -206,6 +206,92 @@ class EmailService {
       'consumer'
     );
   }
+
+  async sendResumenOperario({ operario, periodo, desde, hasta, labelPeriodo, agendas }) {
+    if (!operario?.email) {
+      throw new Error(`El operario ${operario?.nombre_completo || ''} no tiene email configurado.`);
+    }
+
+    const tituloPeriodo = periodo === 'mensual' ? 'Resumen Mensual de Reparto' : 'Resumen Semanal de Reparto';
+    const header = await this.getHeaderHtml(
+      tituloPeriodo,
+      `${operario.nombre_completo} · ${labelPeriodo}`
+    );
+
+    const totalSalidas = agendas.length;
+    const totalParadas = agendas.reduce((acc, a) => acc + (a.entregas?.length || 0), 0);
+
+    const filas = agendas
+      .map((ag) => {
+        const entregas = [...(ag.entregas || [])].sort((x, y) => Number(x.orden) - Number(y.orden));
+        const paradasHtml =
+          entregas.length > 0
+            ? entregas
+                .map(
+                  (e) =>
+                    `<div style="margin:2px 0;">#${e.orden} <strong>${e.cliente?.nombre_completo || 'Cliente'}</strong> — ${e.cliente?.direccion || ''}</div>`
+                )
+                .join('')
+            : '<span style="color:#64748b;">Sin paradas asignadas</span>';
+
+        return `
+          <tr>
+            <td style="padding:8px; border-bottom:1px solid #e2e8f0; vertical-align:top; white-space:nowrap;">
+              <strong>${ag.fecha}</strong><br/>
+              <span style="font-size:12px; color:#64748b;">${ag.hora_inicio || '08:00'} - ${ag.hora_fin || '13:30'}</span>
+            </td>
+            <td style="padding:8px; border-bottom:1px solid #e2e8f0; vertical-align:top;">
+              <strong>${ag.recorrido?.nombre || 'Recorrido'}</strong><br/>
+              <span style="font-size:12px; color:#64748b;">Base: ${ag.puntoDespacho?.nombre || '-'} · ${entregas.length} paradas</span>
+            </td>
+            <td style="padding:8px; border-bottom:1px solid #e2e8f0; vertical-align:top; font-size:12px;">
+              ${paradasHtml}
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const html = `
+      <div style="font-family:Segoe UI, Arial, sans-serif; max-width:720px; margin:0 auto; border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#ffffff; color:#1e293b;">
+        ${header}
+        <div style="padding:20px 24px;">
+          <p style="margin-top:0;">Hola <strong>${operario.nombre_completo}</strong>, este es tu cronograma de reparto para el período <strong>${desde}</strong> al <strong>${hasta}</strong>:</p>
+          <div style="display:flex; gap:12px; margin:14px 0;">
+            <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 14px;">
+              <div style="font-size:12px; color:#64748b;">Salidas Programadas</div>
+              <div style="font-size:20px; font-weight:700; color:#0284c7;">${totalSalidas}</div>
+            </div>
+            <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 14px;">
+              <div style="font-size:12px; color:#64748b;">Total de Paradas</div>
+              <div style="font-size:20px; font-weight:700; color:#0f766e;">${totalParadas}</div>
+            </div>
+          </div>
+          <table style="width:100%; border-collapse:collapse; margin-top:12px; font-size:13px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="padding:8px; text-align:left;">Fecha / Horario</th>
+                <th style="padding:8px; text-align:left;">Recorrido</th>
+                <th style="padding:8px; text-align:left;">Paradas de Clientes</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filas || '<tr><td colspan="3" style="padding:12px; text-align:center; color:#64748b;">No tenés entregas asignadas en este período.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    return this.sendMail(
+      {
+        to: operario.email,
+        subject: `[GE] ${tituloPeriodo} (${desde} al ${hasta})`,
+        html,
+      },
+      'internal'
+    );
+  }
 }
 
 module.exports = new EmailService();
