@@ -92,12 +92,15 @@ docker compose up --build
 
 ---
 
-## ☁️ Conexión a Supabase y Despliegue en Netlify
+## ☁️ Conexión a Supabase y Despliegue (Vercel / Netlify)
 
 1. **Base de datos Supabase**:
-   - Actualizar `DATABASE_URL` en `server/.env` (o en las Environment Variables de Netlify) con la cadena del **Session Pooler IPv4** de Supabase y establecer `DATABASE_SSL=true`.
+   - Actualizar `DATABASE_URL` en `server/.env` (o en las Environment Variables del proveedor) con la cadena del **Session Pooler IPv4** de Supabase y establecer `DATABASE_SSL=true`.
    - Ejecutar `cd server && npm run migrate` para crear tablas, triggers y seed en Supabase.
-2. **Netlify**:
+2. **Vercel (recomendado mediante Vercel Services - Beta)**:
+   - El archivo [vercel.json](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/vercel.json) define dos servicios independientes dentro del monorepo desacoplado (`frontend` en `client/` con Vite y `backend` en `server/` con Express en `src/app.js`), enrutando `/api/*` al backend y `/*` al frontend SPA.
+   - En Vercel configurar `framework: services` (o automático vía `vercel.json`), `NODE_ENV=production` y `AUTH_BYPASS_ENABLED=false`.
+3. **Netlify**:
    - El archivo [netlify.toml](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/netlify.toml) instala dependencias por separado en `server/` y `client/`, compila `client/dist` y despliega el backend Express mediante [server/netlify/functions/api.js](file:///c:/Users/gabrielt/Documents/Proyectos/PROPIOS/GestionReparto/server/netlify/functions/api.js) bajo `/api/*`.
    - En Netlify configurar `NODE_ENV=production` y `AUTH_BYPASS_ENABLED=false`.
 
