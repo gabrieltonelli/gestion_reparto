@@ -82,10 +82,10 @@ export default function RendicionesPage() {
     : 0;
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Rendición de Caja y Envases por Jornada</h2>
+          <h2 style={{ margin: 0 }}>Rendición</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Control de efectivo en mano, cobros digitales, cargos a cuenta corriente y retorno de envases al finalizar el reparto.
           </p>
@@ -99,9 +99,9 @@ export default function RendicionesPage() {
 
       {statusMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{statusMsg}</div>}
 
-      <div className="ge-card">
-        <div className="ge-table-wrap">
-          <table className="ge-table">
+      <div className="ge-card ge-card-table-cards">
+        <div className="ge-table-wrap ge-table-wrap-cards">
+          <table className="ge-table ge-table-cards">
             <thead>
               <tr>
                 <th>Fecha</th>
@@ -120,43 +120,48 @@ export default function RendicionesPage() {
                 const estado = it.rendicion?.estado || 'abierta';
                 return (
                   <tr key={it.agenda_id}>
-                    <td><strong>{it.fecha}</strong></td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{it.recorrido?.nombre}</div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>
-                        {it.operario?.nombre_completo || 'Sin asignar'}
+                    <td data-label="Fecha"><strong>{it.fecha}</strong></td>
+                    <td data-label="Recorrido / Operario">
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{it.recorrido?.nombre}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>
+                          {it.operario?.nombre_completo || 'Sin asignar'}
+                        </div>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Entregas">
                       {it.resumen.entregas_completadas} / {it.resumen.entregas_totales}
                     </td>
-                    <td>
-                      <strong>${it.resumen.efectivo_esperado.toLocaleString('es-AR')}</strong>
-                      {it.rendicion && (
-                        <div style={{ fontSize: '0.76rem', color: it.rendicion.diferencia_efectivo === '0.00' || Number(it.rendicion.diferencia_efectivo) === 0 ? 'var(--success)' : 'var(--danger)' }}>
-                          Rendido: ${Number(it.rendicion.efectivo_rendido).toLocaleString('es-AR')} (Dif: ${Number(it.rendicion.diferencia_efectivo).toLocaleString('es-AR')})
-                        </div>
-                      )}
+                    <td data-label="Efectivo Esperado">
+                      <div>
+                        <strong>${it.resumen.efectivo_esperado.toLocaleString('es-AR')}</strong>
+                        {it.rendicion && (
+                          <div style={{ fontSize: '0.76rem', color: it.rendicion.diferencia_efectivo === '0.00' || Number(it.rendicion.diferencia_efectivo) === 0 ? 'var(--success)' : 'var(--danger)' }}>
+                            Rendido: ${Number(it.rendicion.efectivo_rendido).toLocaleString('es-AR')} (Dif: ${Number(it.rendicion.diferencia_efectivo).toLocaleString('es-AR')})
+                          </div>
+                        )}
+                      </div>
                     </td>
-                    <td>${digital.toLocaleString('es-AR')}</td>
-                    <td>
+                    <td data-label="Digital (TRF/MP)">${digital.toLocaleString('es-AR')}</td>
+                    <td data-label="Envases (Ent / Dev)">
                       {it.resumen.envases_entregados} / {it.resumen.envases_devueltos}
                     </td>
-                    <td>
+                    <td data-label="Estado">
                       <span
-                        className={`ge-badge ${
-                          estado === 'rendida' ? 'ge-badge-success' : estado === 'observada' ? 'ge-badge-danger' : 'ge-badge-warning'
-                        }`}
+                        className={`ge-badge ${estado === 'rendida' ? 'ge-badge-success' : estado === 'observada' ? 'ge-badge-danger' : 'ge-badge-warning'
+                          }`}
                       >
                         {estado === 'rendida' && <CheckCircle2 size={12} />}
                         {estado === 'observada' && <AlertTriangle size={12} />}
                         {estado}
                       </span>
                     </td>
-                    <td>
-                      <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => openCloseModal(it)}>
-                        <Calculator size={14} /> {it.rendicion ? 'Recalcular / Editar' : 'Cerrar Rendición'}
-                      </button>
+                    <td className="ge-td-actions">
+                      <div>
+                        <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => openCloseModal(it)}>
+                          <Calculator size={14} /> {it.rendicion ? 'Recalcular / Editar' : 'Cerrar Rendición'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

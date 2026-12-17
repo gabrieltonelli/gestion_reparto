@@ -157,10 +157,10 @@ export default function UsuariosPage() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Gestión de Usuarios, Roles y Control de GPS</h2>
+          <h2 style={{ margin: 0 }}>Usuarios</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Administrá cuentas autorizadas, editá datos de operarios, definí o reseteá contraseñas temporales y controlá el GPS.
           </p>
@@ -174,9 +174,9 @@ export default function UsuariosPage() {
 
       {statusMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{statusMsg}</div>}
 
-      <div className="ge-card">
-        <div className="ge-table-wrap">
-          <table className="ge-table">
+      <div className="ge-card ge-card-table-cards">
+        <div className="ge-table-wrap ge-table-wrap-cards">
+          <table className="ge-table ge-table-cards">
             <thead>
               <tr>
                 <th>Nombre</th>
@@ -191,19 +191,23 @@ export default function UsuariosPage() {
             <tbody>
               {usuarios.map((u) => (
                 <tr key={u.id}>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{u.nombre_completo}</div>
-                    {u.debe_cambiar_password && (
-                      <span className="ge-badge ge-badge-warning" style={{ marginTop: 4 }}>
-                        Clave temporal
-                      </span>
-                    )}
+                  <td data-label="Nombre">
+                    <div>
+                      <div style={{ fontWeight: 700 }}>{u.nombre_completo}</div>
+                      {u.debe_cambiar_password && (
+                        <span className="ge-badge ge-badge-warning" style={{ marginTop: 4 }}>
+                          Clave temporal
+                        </span>
+                      )}
+                    </div>
                   </td>
-                  <td>
-                    <div>{u.email}</div>
-                    {u.telefono && <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{u.telefono}</div>}
+                  <td data-label="Email / Teléfono">
+                    <div>
+                      <div>{u.email}</div>
+                      {u.telefono && <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{u.telefono}</div>}
+                    </div>
                   </td>
-                  <td>
+                  <td data-label="Rol">
                     <select
                       className="ge-select"
                       style={{ width: 'auto' }}
@@ -217,7 +221,7 @@ export default function UsuariosPage() {
                       <option value="pendiente_aprobacion">Pendiente aprobación</option>
                     </select>
                   </td>
-                  <td>
+                  <td data-label="Estado">
                     <button
                       type="button"
                       className={`ge-btn ge-btn-sm ${u.habilitado ? 'ge-btn-success' : 'ge-btn-danger'}`}
@@ -227,7 +231,7 @@ export default function UsuariosPage() {
                       <ShieldCheck size={14} /> {u.habilitado ? 'Habilitado' : 'Deshabilitado'}
                     </button>
                   </td>
-                  <td>
+                  <td data-label="Geolocalización">
                     <button
                       type="button"
                       className={`ge-btn ge-btn-sm ${u.geolocalizacion_habilitada ? 'ge-btn-primary' : ''}`}
@@ -237,8 +241,8 @@ export default function UsuariosPage() {
                       <MapPin size={14} /> {u.geolocalizacion_habilitada ? 'GPS Activo' : 'GPS Bloqueado'}
                     </button>
                   </td>
-                  <td>{u.vehiculo_info || '-'}</td>
-                  <td>
+                  <td data-label="Vehículo">{u.vehiculo_info || '-'}</td>
+                  <td className="ge-td-actions">
                     {canManageUser(u) ? (
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button type="button" className="ge-btn ge-btn-sm" onClick={() => openEditModal(u)}>
@@ -249,7 +253,9 @@ export default function UsuariosPage() {
                         </button>
                       </div>
                     ) : (
-                      <span style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>Solo SysAdmin</span>
+                      <div>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>Solo SysAdmin</span>
+                      </div>
                     )}
                   </td>
                 </tr>

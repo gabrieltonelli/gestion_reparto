@@ -939,14 +939,25 @@ body:has(.ge-drawer-backdrop) .ge-content {
   }
   .ge-table.ge-table-cards td > div {
     justify-content: flex-end;
+    min-width: 0;
   }
-  .ge-table.ge-table-cards td:has(+ .ge-td-actions) {
+  .ge-table.ge-table-cards td .ge-select {
+    max-width: 100%;
+    width: auto;
+    min-width: 0;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+  }
+  .ge-table.ge-table-cards td:has(+ .ge-td-actions),
+  .ge-table.ge-table-cards td:has(+ .ge-td-actions.is-empty) {
     border-bottom: none;
+    padding-bottom: 2px;
   }
   .ge-table.ge-table-cards td:last-child {
     border-bottom: none;
     padding-bottom: 2px;
   }
+  .ge-card:not(.ge-card-table-cards) .ge-table.ge-table-cards tr,
   .ge-modal .ge-table.ge-table-cards tr {
     background: var(--bg-subtle);
     box-shadow: none;
@@ -958,6 +969,9 @@ body:has(.ge-drawer-backdrop) .ge-content {
     margin-top: 4px;
     padding: 10px 0 2px;
     text-align: left;
+  }
+  .ge-table.ge-table-cards td.ge-td-actions.is-empty {
+    display: none;
   }
   .ge-table.ge-table-cards td.ge-td-actions::before {
     display: none;

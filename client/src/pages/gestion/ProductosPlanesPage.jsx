@@ -73,10 +73,10 @@ export default function ProductosPlanesPage() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Catálogo de Productos, Planes y Promociones</h2>
+          <h2 style={{ margin: 0 }}>Productos y Planes</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Administrá los artículos de reparto, envases retornables y abonos/promociones con control de vigencias.
           </p>
@@ -93,7 +93,7 @@ export default function ProductosPlanesPage() {
       </div>
 
       {tab === 'productos' ? (
-        <div className="ge-card">
+        <div className="ge-card ge-card-table-cards">
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
             <button
               type="button"
@@ -107,8 +107,8 @@ export default function ProductosPlanesPage() {
               <Plus size={15} /> Nuevo Producto
             </button>
           </div>
-          <div className="ge-table-wrap">
-            <table className="ge-table">
+          <div className="ge-table-wrap ge-table-wrap-cards">
+            <table className="ge-table ge-table-cards">
               <thead>
                 <tr>
                   <th>SKU</th>
@@ -123,27 +123,31 @@ export default function ProductosPlanesPage() {
               <tbody>
                 {productos.map((p) => (
                   <tr key={p.id}>
-                    <td><strong>{p.sku}</strong></td>
-                    <td>
-                      <div>{p.nombre}</div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{p.unidad_medida}</div>
+                    <td data-label="SKU"><strong>{p.sku}</strong></td>
+                    <td data-label="Producto">
+                      <div>
+                        <div>{p.nombre}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{p.unidad_medida}</div>
+                      </div>
                     </td>
-                    <td>{p.categoria}</td>
-                    <td><strong>${Number(p.precio_unitario).toLocaleString('es-AR')}</strong></td>
-                    <td>{p.es_retornable ? <span className="ge-badge ge-badge-info">Retornable</span> : 'No'}</td>
-                    <td>{p.stock_disponible}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ge-btn ge-btn-sm"
-                        onClick={() => {
-                          setEditingProdId(p.id);
-                          setProdForm({ ...p });
-                          setProdModal(true);
-                        }}
-                      >
-                        <Edit size={14} /> Editar
-                      </button>
+                    <td data-label="Categoría">{p.categoria}</td>
+                    <td data-label="Precio"><strong>${Number(p.precio_unitario).toLocaleString('es-AR')}</strong></td>
+                    <td data-label="Retornable">{p.es_retornable ? <span className="ge-badge ge-badge-info">Retornable</span> : 'No'}</td>
+                    <td data-label="Stock">{p.stock_disponible}</td>
+                    <td className="ge-td-actions">
+                      <div>
+                        <button
+                          type="button"
+                          className="ge-btn ge-btn-sm"
+                          onClick={() => {
+                            setEditingProdId(p.id);
+                            setProdForm({ ...p });
+                            setProdModal(true);
+                          }}
+                        >
+                          <Edit size={14} /> Editar
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -152,7 +156,7 @@ export default function ProductosPlanesPage() {
           </div>
         </div>
       ) : (
-        <div className="ge-card">
+        <div className="ge-card ge-card-table-cards">
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
             <button
               type="button"
@@ -178,8 +182,8 @@ export default function ProductosPlanesPage() {
               <Plus size={15} /> Nuevo Plan / Promoción
             </button>
           </div>
-          <div className="ge-table-wrap">
-            <table className="ge-table">
+          <div className="ge-table-wrap ge-table-wrap-cards">
+            <table className="ge-table ge-table-cards">
               <thead>
                 <tr>
                   <th>Tipo</th>
@@ -193,34 +197,38 @@ export default function ProductosPlanesPage() {
               <tbody>
                 {planes.map((pl) => (
                   <tr key={pl.id}>
-                    <td><span className="ge-badge ge-badge-info">{pl.tipo}</span></td>
-                    <td>
-                      <strong>{pl.nombre}</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{pl.descripcion}</div>
+                    <td data-label="Tipo"><span className="ge-badge ge-badge-info">{pl.tipo}</span></td>
+                    <td data-label="Nombre">
+                      <div>
+                        <strong>{pl.nombre}</strong>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{pl.descripcion}</div>
+                      </div>
                     </td>
-                    <td>
+                    <td data-label="Precio / Dto.">
                       ${Number(pl.precio).toLocaleString('es-AR')} ({pl.descuento_porcentaje}% dto)
                     </td>
-                    <td>
+                    <td data-label="Vigencia">
                       {pl.vigente_desde} → {pl.vigente_hasta || 'Sin vencimiento'}
                     </td>
-                    <td>
+                    <td data-label="Estado">
                       <span className={`ge-badge ${pl.estado_vigencia === 'vigente' ? 'ge-badge-success' : 'ge-badge-danger'}`}>
                         {pl.estado_vigencia}
                       </span>
                     </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ge-btn ge-btn-sm"
-                        onClick={() => {
-                          setEditingPlanId(pl.id);
-                          setPlanForm({ ...pl, vigente_hasta: pl.vigente_hasta || '', producto_id: pl.producto_id || '' });
-                          setPlanModal(true);
-                        }}
-                      >
-                        <Edit size={14} /> Editar
-                      </button>
+                    <td className="ge-td-actions">
+                      <div>
+                        <button
+                          type="button"
+                          className="ge-btn ge-btn-sm"
+                          onClick={() => {
+                            setEditingPlanId(pl.id);
+                            setPlanForm({ ...pl, vigente_hasta: pl.vigente_hasta || '', producto_id: pl.producto_id || '' });
+                            setPlanModal(true);
+                          }}
+                        >
+                          <Edit size={14} /> Editar
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

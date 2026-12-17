@@ -440,7 +440,7 @@ export default function AgendaPage() {
           <button type="button" className="ge-btn ge-btn-sm" onClick={() => handleOptimizeAgenda(ag.id)}>
             <Sparkles size={14} /> Optimizar Paradas
           </button>
-          <div style={{ minWidth: 200 }}>
+          <div style={{ minWidth: 180, flex: '1 1 180px' }}>
             <label className="ge-label">Operario asignado</label>
             <select className="ge-select" value={ag.operario_id || ''} onChange={(e) => handleAssignOperario(ag.id, e.target.value)}>
               <option value="">-- Sin asignar --</option>
@@ -474,8 +474,8 @@ export default function AgendaPage() {
         </div>
       </div>
 
-      <div className="ge-table-wrap">
-        <table className="ge-table">
+      <div className="ge-table-wrap ge-table-wrap-cards">
+        <table className="ge-table ge-table-cards">
           <thead>
             <tr>
               <th>Orden</th>
@@ -488,43 +488,52 @@ export default function AgendaPage() {
             </tr>
           </thead>
           <tbody>
-            {(ag.entregas || []).map((ent) => (
-              <tr key={ent.id}>
-                <td>#{ent.orden}</td>
-                <td><strong>{ent.cliente?.nombre_completo}</strong></td>
-                <td>{ent.cliente?.direccion}</td>
-                <td>
-                  <span className={`ge-badge ${ent.estado === 'entregado' ? 'ge-badge-success' : 'ge-badge-warning'}`}>
-                    {ent.estado}
-                  </span>
-                </td>
-                <td>
-                  {Number(ent.monto_cobrado || 0) > 0 ? (
-                    <strong>${Number(ent.monto_cobrado).toLocaleString('es-AR')}</strong>
-                  ) : (
-                    <span style={{ color: 'var(--text-soft)', fontSize: '0.8rem' }}>Sin cobro</span>
-                  )}
-                </td>
-                <td>
-                  {ent.numero_recibo && <div style={{ fontSize: '0.76rem', fontWeight: 700 }}>{ent.numero_recibo}</div>}
-                  {ent.anotaciones || '-'}
-                </td>
-                <td>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {(ent.numero_recibo || ent.firma_cliente_dataurl) && (
-                      <button type="button" className="ge-btn ge-btn-sm" onClick={() => setReceiptModal(ent)}>
-                        <FileCheck2 size={14} /> Firma/Recibo
-                      </button>
+            {(ag.entregas || []).map((ent) => {
+              const hasActions = Boolean(
+                ent.numero_recibo ||
+                  ent.firma_cliente_dataurl ||
+                  (ent.estado !== 'entregado' && ent.estado !== 'reprogramado')
+              );
+              return (
+                <tr key={ent.id}>
+                  <td data-label="Orden">#{ent.orden}</td>
+                  <td data-label="Cliente"><strong>{ent.cliente?.nombre_completo}</strong></td>
+                  <td data-label="Dirección">{ent.cliente?.direccion}</td>
+                  <td data-label="Estado">
+                    <span className={`ge-badge ${ent.estado === 'entregado' ? 'ge-badge-success' : 'ge-badge-warning'}`}>
+                      {ent.estado}
+                    </span>
+                  </td>
+                  <td data-label="Cobrado">
+                    {Number(ent.monto_cobrado || 0) > 0 ? (
+                      <strong>${Number(ent.monto_cobrado).toLocaleString('es-AR')}</strong>
+                    ) : (
+                      <span style={{ color: 'var(--text-soft)', fontSize: '0.8rem' }}>Sin cobro</span>
                     )}
-                    {ent.estado !== 'entregado' && ent.estado !== 'reprogramado' && (
-                      <button type="button" className="ge-btn ge-btn-sm" onClick={() => openReprogramar(ent)}>
-                        <CalendarClock size={14} /> Reprogramar
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td data-label="Anotaciones">
+                    <div>
+                      {ent.numero_recibo && <div style={{ fontSize: '0.76rem', fontWeight: 700 }}>{ent.numero_recibo}</div>}
+                      <div>{ent.anotaciones || '-'}</div>
+                    </div>
+                  </td>
+                  <td className={`ge-td-actions ${!hasActions ? 'is-empty' : ''}`}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {(ent.numero_recibo || ent.firma_cliente_dataurl) && (
+                        <button type="button" className="ge-btn ge-btn-sm" onClick={() => setReceiptModal(ent)}>
+                          <FileCheck2 size={14} /> Firma/Recibo
+                        </button>
+                      )}
+                      {ent.estado !== 'entregado' && ent.estado !== 'reprogramado' && (
+                        <button type="button" className="ge-btn ge-btn-sm" onClick={() => openReprogramar(ent)}>
+                          <CalendarClock size={14} /> Reprogramar
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -532,7 +541,7 @@ export default function AgendaPage() {
   );
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Agenda de Reparto y Despacho</h2>
