@@ -411,9 +411,9 @@ export default function ClientesPage() {
         />
       </div>
 
-      <div className="ge-card">
-        <div className="ge-table-wrap">
-          <table className="ge-table">
+      <div className="ge-card ge-card-table-cards">
+        <div className="ge-table-wrap ge-table-wrap-cards">
+          <table className="ge-table ge-table-cards">
             <thead>
               <tr>
                 <th>Código</th>
@@ -428,16 +428,20 @@ export default function ClientesPage() {
             <tbody>
               {clientes.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.codigo_cliente}</strong></td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{c.nombre_completo}</div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{c.telefono || c.email}</div>
+                  <td data-label="Código"><strong>{c.codigo_cliente}</strong></td>
+                  <td data-label="Cliente">
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{c.nombre_completo}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{c.telefono || c.email}</div>
+                    </div>
                   </td>
-                  <td>
-                    {c.direccion} {c.piso_depto ? `(${c.piso_depto})` : ''}
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{c.localidad}</div>
+                  <td data-label="Dirección">
+                    <div>
+                      {c.direccion} {c.piso_depto ? `(${c.piso_depto})` : ''}
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-soft)' }}>{c.localidad}</div>
+                    </div>
                   </td>
-                  <td>
+                  <td data-label="Planes y Productos">
                     {(() => {
                       const asigs = c.asignaciones || [];
                       if (asigs.length === 0) {
@@ -476,13 +480,13 @@ export default function ClientesPage() {
                       );
                     })()}
                   </td>
-                  <td>
+                  <td data-label="Saldo">
                     <span className={`ge-badge ${Number(c.saldo_cuenta_corriente) > 0 ? 'ge-badge-warning' : 'ge-badge-success'}`}>
                       ${Number(c.saldo_cuenta_corriente).toLocaleString('es-AR')}
                     </span>
                   </td>
-                  <td>{c.envases_en_comodato}</td>
-                  <td>
+                  <td data-label="Envases">{c.envases_en_comodato}</td>
+                  <td className="ge-td-actions">
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => openQrModal(c)}>
                         <QrCode size={14} /> QR

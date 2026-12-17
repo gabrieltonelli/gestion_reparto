@@ -73,36 +73,27 @@ export default function DashboardPage() {
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
-      <div className="ge-section-header">
-        <div>
-          <h2 style={{ margin: 0 }}>Dashboard Ejecutivo · {empresa?.nombre_empresa || 'Gestión de Entregas'}</h2>
-          <p style={{ margin: '4px 0 0', color: 'var(--text-soft)', fontSize: '0.88rem' }}>
-            Servicio configurado: <strong>{empresa?.tipo_servicio}</strong> · Fecha: {kpis.fechaHoy}
-          </p>
-        </div>
-
-        <div className="ge-section-actions">
-          <button
-            type="button"
-            className="ge-btn ge-btn-icon-mobile"
-            onClick={loadData}
-            aria-label="Actualizar"
-            title="Actualizar tablero"
-          >
-            <RefreshCw size={16} /> <span className="ge-btn-label-hide">Actualizar</span>
-          </button>
-          <button
-            type="button"
-            className="ge-btn ge-btn-primary ge-btn-icon-mobile"
-            onClick={handleSendReport}
-            disabled={sendingMail}
-            aria-label="Enviar Informe por Email"
-            title="Enviar Informe por Email"
-          >
-            <Mail size={16} />{' '}
-            <span className="ge-btn-label-hide">{sendingMail ? 'Enviando...' : 'Enviar Informe por Email'}</span>
-          </button>
-        </div>
+      <div className="ge-section-actions" style={{ justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          className="ge-btn ge-btn-icon-mobile"
+          onClick={loadData}
+          aria-label="Actualizar"
+          title="Actualizar tablero"
+        >
+          <RefreshCw size={16} /> <span className="ge-btn-label-hide">Actualizar</span>
+        </button>
+        <button
+          type="button"
+          className="ge-btn ge-btn-primary ge-btn-icon-mobile"
+          onClick={handleSendReport}
+          disabled={sendingMail}
+          aria-label="Enviar Informe por Email"
+          title="Enviar Informe por Email"
+        >
+          <Mail size={16} />{' '}
+          <span className="ge-btn-label-hide">{sendingMail ? 'Enviando...' : 'Enviar Informe por Email'}</span>
+        </button>
       </div>
 
       {emailStatus && (
@@ -111,7 +102,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="ge-grid-kpi">
+      <div className="ge-grid-kpi-row">
         <div className="ge-card">
           <div className="ge-kpi-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>Entregas Hoy</span> <CheckCircle2 size={16} color="var(--success)" />

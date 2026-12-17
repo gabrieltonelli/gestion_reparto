@@ -391,6 +391,39 @@ a {
   margin-bottom: 18px;
 }
 
+.ge-grid-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.ge-grid-kpi-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ge-grid-kpi-row .ge-card {
+  padding: 13px 12px;
+}
+
+.ge-grid-kpi-row .ge-kpi-label {
+  font-size: 0.72rem;
+  gap: 4px;
+  align-items: center;
+}
+
+.ge-grid-kpi-row .ge-kpi-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ge-grid-kpi-row .ge-kpi-value {
+  font-size: clamp(1rem, 1.35vw, 1.38rem);
+  white-space: nowrap;
+}
+
 .ge-grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -752,11 +785,19 @@ body:has(.ge-drawer-backdrop) .ge-content {
   .ge-card {
     padding: 14px;
   }
-  .ge-grid-kpi {
+  .ge-grid-kpi,
+  .ge-grid-kpi-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .ge-kpi-value {
+  .ge-grid-kpi-row .ge-card {
+    padding: 14px;
+  }
+  .ge-grid-kpi-row .ge-kpi-label {
+    font-size: 0.8rem;
+  }
+  .ge-kpi-value,
+  .ge-grid-kpi-row .ge-kpi-value {
     font-size: 1.35rem;
   }
   .ge-table th,
@@ -764,6 +805,89 @@ body:has(.ge-drawer-backdrop) .ge-content {
     white-space: nowrap;
     padding: 8px 10px;
     font-size: 0.82rem;
+  }
+  /* Patrón reutilizable: Tabla-Card Mobile */
+  .ge-card-table-cards {
+    background: transparent;
+    border: none;
+    padding: 0;
+    box-shadow: none;
+  }
+  .ge-table-wrap.ge-table-wrap-cards {
+    overflow-x: visible;
+  }
+  .ge-table.ge-table-cards {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .ge-table.ge-table-cards thead {
+    display: none;
+  }
+  .ge-table.ge-table-cards tbody {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+  }
+  .ge-table.ge-table-cards tr {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    box-shadow: var(--shadow-sm);
+  }
+  .ge-table.ge-table-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border-color);
+    white-space: normal;
+    word-break: break-word;
+    text-align: right;
+    font-size: 0.85rem;
+  }
+  .ge-table.ge-table-cards td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-soft);
+    text-align: left;
+    flex-shrink: 0;
+    padding-top: 2px;
+  }
+  .ge-table.ge-table-cards td > div {
+    justify-content: flex-end;
+  }
+  .ge-table.ge-table-cards td:has(+ .ge-td-actions) {
+    border-bottom: none;
+  }
+  .ge-table.ge-table-cards td.ge-td-actions {
+    display: block;
+    border-bottom: none;
+    border-top: 1px dashed var(--border-color);
+    margin-top: 4px;
+    padding: 10px 0 2px;
+    text-align: left;
+  }
+  .ge-table.ge-table-cards td.ge-td-actions::before {
+    display: none;
+    content: none;
+  }
+  .ge-table.ge-table-cards td.ge-td-actions > div {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .ge-table.ge-table-cards td.ge-td-actions .ge-btn {
+    flex: 1 1 auto;
+    justify-content: center;
   }
   .ge-user-dropdown {
     max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));

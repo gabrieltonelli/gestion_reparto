@@ -39,7 +39,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('button', { name: /Ingresar con Email/i }).click();
 
     await page.waitForURL('**/gestion');
-    await expect(page.getByText(/Dashboard Ejecutivo/i)).toBeVisible();
+    await expect(page.getByText(/Entregas Hoy/i)).toBeVisible();
     await expect(page.getByText(/Alertas Inteligentes de Negocio/i)).toBeVisible();
 
     // Verificar que no haya tokens ni roles expuestos en localStorage/sessionStorage
