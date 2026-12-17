@@ -378,22 +378,22 @@ export default function ClientesPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Cartera de Clientes y Credenciales QR</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Administración de domicilios, planes asignados y código QR único por cliente.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="ge-btn" onClick={handleExportCsv}>
-            <Download size={16} /> Exportar CSV
+        <div className="ge-section-actions">
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportCsv} aria-label="Exportar CSV" title="Exportar CSV">
+            <Download size={16} /> <span className="ge-btn-label-hide">Exportar CSV</span>
           </button>
-          <button type="button" className="ge-btn" onClick={openBatchQr}>
-            <Printer size={16} /> Imprimir Etiquetas QR
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={openBatchQr} aria-label="Imprimir Etiquetas QR" title="Imprimir Etiquetas QR">
+            <Printer size={16} /> <span className="ge-btn-label-hide">Imprimir Etiquetas QR</span>
           </button>
-          <button type="button" className="ge-btn ge-btn-primary" onClick={openNew}>
-            <Plus size={16} /> Nuevo Cliente
+          <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={openNew} aria-label="Nuevo Cliente" title="Nuevo Cliente">
+            <Plus size={16} /> <span className="ge-btn-label-full">Nuevo Cliente</span><span className="ge-btn-label-short">Nuevo</span>
           </button>
         </div>
       </div>

@@ -109,16 +109,18 @@ export default function RecorridosPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Recorridos y Asignación de Operarios (M:N)</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Configurá rutas habituales, asociá múltiples operarios por recorrido y ordená las paradas de clientes.
           </p>
         </div>
-        <button type="button" className="ge-btn ge-btn-primary" onClick={openNew}>
-          <Plus size={16} /> Nuevo Recorrido
-        </button>
+        <div className="ge-section-actions">
+          <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={openNew} aria-label="Nuevo Recorrido" title="Nuevo Recorrido">
+            <Plus size={16} /> <span className="ge-btn-label-full">Nuevo Recorrido</span><span className="ge-btn-label-short">Nuevo</span>
+          </button>
+        </div>
       </div>
 
       {optMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{optMsg}</div>}

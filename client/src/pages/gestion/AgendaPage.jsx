@@ -533,7 +533,7 @@ export default function AgendaPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Agenda de Reparto y Despacho</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
@@ -541,34 +541,36 @@ export default function AgendaPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="ge-section-actions">
           <div className="ge-segmented" role="tablist" aria-label="Modo de visualización de agenda">
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === 'lista'}
+              aria-label="Lista por fechas"
               className={`ge-segmented-btn ${viewMode === 'lista' ? 'active' : ''}`}
               onClick={() => setViewMode('lista')}
             >
-              <List size={15} /> Lista por fechas
+              <List size={15} /> <span className="ge-btn-label-full">Lista por fechas</span><span className="ge-btn-label-short">Lista</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === 'calendario'}
+              aria-label="Calendario mensual"
               className={`ge-segmented-btn ${viewMode === 'calendario' ? 'active' : ''}`}
               onClick={() => setViewMode('calendario')}
             >
-              <CalendarDays size={15} /> Calendario mensual
+              <CalendarDays size={15} /> <span className="ge-btn-label-full">Calendario mensual</span><span className="ge-btn-label-short">Mes</span>
             </button>
           </div>
 
-          <button type="button" className="ge-btn" onClick={openResumenModal}>
-            <Send size={15} /> Resumen a Operarios
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={openResumenModal} aria-label="Resumen a Operarios" title="Resumen a Operarios">
+            <Send size={15} /> <span className="ge-btn-label-hide">Resumen a Operarios</span>
           </button>
 
-          <button type="button" className="ge-btn ge-btn-primary" onClick={() => openProgramarModal(todayIso)}>
-            <CalendarPlus size={16} /> Programar Salida
+          <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={() => openProgramarModal(todayIso)} aria-label="Programar Salida" title="Programar Salida">
+            <CalendarPlus size={16} /> <span className="ge-btn-label-full">Programar Salida</span><span className="ge-btn-label-short">Nueva</span>
           </button>
         </div>
       </div>

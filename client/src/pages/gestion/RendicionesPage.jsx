@@ -83,16 +83,18 @@ export default function RendicionesPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Rendición de Caja y Envases por Jornada</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Control de efectivo en mano, cobros digitales, cargos a cuenta corriente y retorno de envases al finalizar el reparto.
           </p>
         </div>
-        <button type="button" className="ge-btn" onClick={handleExportCsv}>
-          <Download size={15} /> Exportar CSV
-        </button>
+        <div className="ge-section-actions">
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportCsv} aria-label="Exportar CSV" title="Exportar CSV">
+            <Download size={15} /> <span className="ge-btn-label-hide">Exportar CSV</span>
+          </button>
+        </div>
       </div>
 
       {statusMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{statusMsg}</div>}

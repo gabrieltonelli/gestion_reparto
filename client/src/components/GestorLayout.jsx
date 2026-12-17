@@ -146,6 +146,10 @@ export default function GestorLayout() {
             );
           })}
         </nav>
+
+        <div className="ge-sidebar-footer" data-testid="drawer-version">
+          <span>Versión v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'}</span>
+        </div>
       </aside>
 
       <div className="ge-main">
@@ -160,7 +164,7 @@ export default function GestorLayout() {
             >
               <Menu size={18} />
             </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <div className="ge-topbar-brand" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
               <div className="ge-brand-badge" style={{ width: 32, height: 32, fontSize: '0.82rem', borderRadius: 8 }}>
                 {import.meta.env.VITE_APP_EXTRA_SHORT || 'GE'}
               </div>

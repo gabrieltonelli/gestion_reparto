@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, MapPin, XCircle } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 
 export default function SolicitudesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedTicket = searchParams.get('ticket') || '';
   const [solicitudes, setSolicitudes] = useState([]);
   const [filtroTipo, setFiltroTipo] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('');
@@ -70,9 +73,38 @@ export default function SolicitudesPage() {
 
       {feedback && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{feedback}</div>}
 
+      {selectedTicket && (
+        <div
+          className="ge-card"
+          style={{
+            padding: '10px 14px',
+            borderColor: 'var(--primary)',
+            background: 'var(--primary-soft)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: '0.86rem' }}>
+            Mostrando foco en el ticket <strong>{selectedTicket}</strong>
+          </span>
+          <button type="button" className="ge-btn ge-btn-sm" onClick={() => setSearchParams({})}>
+            Ver bandeja completa
+          </button>
+        </div>
+      )}
+
       <div style={{ display: 'grid', gap: 12 }}>
-        {solicitudes.map((s) => (
-          <div key={s.id} className="ge-card">
+        {solicitudes.map((s) => {
+          const isHighlighted = selectedTicket && s.numero_ticket === selectedTicket;
+          return (
+          <div
+            key={s.id}
+            className="ge-card"
+            style={isHighlighted ? { border: '2px solid var(--primary)', boxShadow: 'var(--shadow-md)' } : undefined}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -114,7 +146,8 @@ export default function SolicitudesPage() {
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

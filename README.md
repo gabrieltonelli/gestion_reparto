@@ -61,6 +61,10 @@ Variables destacadas en `server/.env`:
 - `AGENDA_RECURRENCE_HORIZON_MONTHS`, `AGENDA_RECURRENCE_MAX_OCCURRENCES` (horizonte de meses y tope de salidas generadas en agendas cíclicas sin fecha de fin)
 - `SMTP_*`, `ALERTA_SMTP_*`, `EMAIL_TEST_MODE`, `EMAIL_TEST_RECIPIENT`
 
+Variables destacadas en `client/.env`:
+- `VITE_DISABLE_GOOGLE_LOGIN` (`true` por defecto para ocultar "Continuar con Google"; poner en `false` si se habilita Google OAuth)
+- `VITE_DEV_SERVER_PROXY_TARGET` y `VITE_DEV_SERVER_PROXY_SECURE` (proxy de desarrollo local en Vite)
+
 ---
 
 ## 🚀 Ejecución Local
@@ -76,6 +80,7 @@ docker compose up -d db
 cd server
 npm install
 npm run migrate   # Crea tablas vía Sequelize, aplica triggers de auditoría y carga datos semilla
+npm run seed:demo # (Opcional) Pobla entregas, cobros y formas de pago de los últimos 7 días para demo
 npm run dev       # Inicia API Express en http://localhost:4000
 ```
 3. **Terminal 2 — Frontend (`/client`)**:

@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, Mail, Lock, UserPlus, Shield, Sun, Moon, MessageSquarePlus } from 'lucide-react';
+import { LogIn, Lock, Shield, Sun, Moon } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import FeedbackModal from '../components/FeedbackModal';
 
 export default function LoginPage() {
   const { user, login, devBypassLogin } = useAuth();
@@ -20,7 +19,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  const disableGoogleLogin = (import.meta.env.VITE_DISABLE_GOOGLE_LOGIN ?? 'true') !== 'false';
 
   useEffect(() => {
     if (user) {
@@ -101,57 +101,36 @@ export default function LoginPage() {
   return (
     <div
       style={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 18,
+        padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))',
       }}
     >
-      <div style={{ position: 'fixed', top: 14, right: 14, display: 'flex', gap: 8 }}>
-        <button type="button" className="ge-btn ge-btn-sm" onClick={() => setFeedbackOpen(true)}>
-          <MessageSquarePlus size={15} /> Sugerencias
-        </button>
+      <div
+        style={{
+          position: 'fixed',
+          top: 'calc(14px + env(safe-area-inset-top))',
+          right: 'calc(14px + env(safe-area-inset-right))',
+        }}
+      >
         <button type="button" className="ge-btn ge-btn-sm" onClick={toggleTheme} aria-label="Cambiar tema claro/oscuro">
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
       </div>
 
-      <div className="ge-card" style={{ width: '100%', maxWidth: 450, padding: 26 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div className="ge-brand-badge" style={{ width: 46, height: 46, fontSize: '1.15rem' }}>
+      <div className="ge-card" style={{ width: '100%', maxWidth: 400, padding: '26px 24px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+          <div className="ge-brand-badge" style={{ width: 42, height: 42, fontSize: '1rem' }}>
             {import.meta.env.VITE_APP_EXTRA_SHORT || 'GE'}
           </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.35rem' }}>{import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}</h1>
-            <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: 'var(--text-soft)' }}>
-              {import.meta.env.VITE_APP_SLOGAN || 'Administración de rutas, recorridos y despacho a domicilio'}
-            </p>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontSize: '1.25rem', lineHeight: 1.2 }}>
+              {import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}
+            </h1>
           </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
-          <button
-            type="button"
-            className={`ge-btn ${mode === 'login' ? 'ge-btn-primary' : ''}`}
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
-          >
-            <LogIn size={15} /> Ingresar
-          </button>
-          <button
-            type="button"
-            className={`ge-btn ${mode === 'registro' ? 'ge-btn-primary' : ''}`}
-            onClick={() => {
-              setMode('registro');
-              setError('');
-            }}
-          >
-            <UserPlus size={15} /> Solicitar Alta
-          </button>
         </div>
 
         {error && (
@@ -169,16 +148,14 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} style={{ display: 'grid', gap: 12 }}>
             <div>
               <label className="ge-label">Correo electrónico</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type="email"
-                  className="ge-input"
-                  required
-                  placeholder="usuario@empresa.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
+              <input
+                type="email"
+                className="ge-input"
+                required
+                placeholder="usuario@empresa.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
             <div>
               <label className="ge-label">Contraseña</label>
@@ -192,13 +169,44 @@ export default function LoginPage() {
               />
             </div>
 
-            <button type="submit" className="ge-btn ge-btn-primary" disabled={loading} style={{ width: '100%' }}>
-              <Mail size={16} /> {loading ? 'Verificando...' : 'Ingresar con Email'}
+            <button
+              type="submit"
+              className="ge-btn ge-btn-primary"
+              disabled={loading}
+              aria-label="Ingresar con Email"
+              style={{ width: '100%', marginTop: 4 }}
+            >
+              <LogIn size={16} /> {loading ? 'Verificando...' : 'Ingresar'}
             </button>
 
-            <button type="button" className="ge-btn" onClick={handleGoogleLogin} style={{ width: '100%' }}>
-              <Lock size={16} /> Continuar con Google
-            </button>
+            {!disableGoogleLogin && (
+              <button type="button" className="ge-btn" onClick={handleGoogleLogin} style={{ width: '100%' }}>
+                <Lock size={16} /> Continuar con Google
+              </button>
+            )}
+
+            <div style={{ textAlign: 'center', marginTop: 6, fontSize: '0.8rem', color: 'var(--text-soft)' }}>
+              ¿Necesitás acceso?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('registro');
+                  setError('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: 'var(--primary)',
+                  fontWeight: 600,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                }}
+              >
+                Solicitar alta
+              </button>
+            </div>
           </form>
         ) : (
           <form onSubmit={handleRegister} style={{ display: 'grid', gap: 12 }}>
@@ -245,6 +253,27 @@ export default function LoginPage() {
             <button type="submit" className="ge-btn ge-btn-primary" disabled={loading} style={{ width: '100%' }}>
               {loading ? 'Enviando...' : 'Enviar Solicitud de Registro'}
             </button>
+
+            <div style={{ textAlign: 'center', marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: 'var(--text-soft)',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                }}
+              >
+                ← Volver a iniciar sesión
+              </button>
+            </div>
           </form>
         )}
 
@@ -271,8 +300,6 @@ export default function LoginPage() {
           </div>
         )}
       </div>
-
-      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 }

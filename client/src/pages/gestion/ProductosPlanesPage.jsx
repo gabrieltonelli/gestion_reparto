@@ -74,19 +74,20 @@ export default function ProductosPlanesPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Catálogo de Productos, Planes y Promociones</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Administrá los artículos de reparto, envases retornables y abonos/promociones con control de vigencias.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className={`ge-btn ${tab === 'productos' ? 'ge-btn-primary' : ''}`} onClick={() => setTab('productos')}>
+        <div className="ge-section-actions">
+          <button type="button" className={`ge-btn ge-btn-compact-mobile ${tab === 'productos' ? 'ge-btn-primary' : ''}`} onClick={() => setTab('productos')}>
             Productos ({productos.length})
           </button>
-          <button type="button" className={`ge-btn ${tab === 'planes' ? 'ge-btn-primary' : ''}`} onClick={() => setTab('planes')}>
-            Planes y Promociones ({planes.length})
+          <button type="button" className={`ge-btn ge-btn-compact-mobile ${tab === 'planes' ? 'ge-btn-primary' : ''}`} onClick={() => setTab('planes')}>
+            <span className="ge-btn-label-full">Planes y Promociones ({planes.length})</span>
+            <span className="ge-btn-label-short">Planes ({planes.length})</span>
           </button>
         </div>
       </div>

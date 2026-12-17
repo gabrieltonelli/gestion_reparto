@@ -158,16 +158,18 @@ export default function UsuariosPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Gestión de Usuarios, Roles y Control de GPS</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Administrá cuentas autorizadas, editá datos de operarios, definí o reseteá contraseñas temporales y controlá el GPS.
           </p>
         </div>
-        <button type="button" className="ge-btn ge-btn-primary" onClick={openCreateModal}>
-          <UserPlus size={16} /> Nuevo Usuario
-        </button>
+        <div className="ge-section-actions">
+          <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={openCreateModal} aria-label="Nuevo Usuario" title="Nuevo Usuario">
+            <UserPlus size={16} /> <span className="ge-btn-label-full">Nuevo Usuario</span><span className="ge-btn-label-short">Nuevo</span>
+          </button>
+        </div>
       </div>
 
       {statusMsg && <div className="ge-badge ge-badge-success" style={{ padding: '10px 14px' }}>{statusMsg}</div>}

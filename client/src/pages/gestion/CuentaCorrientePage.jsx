@@ -80,20 +80,20 @@ export default function CuentaCorrientePage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Cuenta Corriente de Clientes y Pagos</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Control de saldos, formas de pago, ajustes y envío de resúmenes por correo.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <input type="month" className="ge-input" style={{ width: 'auto' }} value={periodoAbono} onChange={(e) => setPeriodoAbono(e.target.value)} />
-          <button type="button" className="ge-btn ge-btn-primary" onClick={handleFacturarAbonos}>
-            <Receipt size={15} /> Facturar Abonos del Mes
+        <div className="ge-section-actions">
+          <input type="month" className="ge-input" style={{ width: 'auto', maxWidth: 145 }} value={periodoAbono} onChange={(e) => setPeriodoAbono(e.target.value)} />
+          <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={handleFacturarAbonos} aria-label="Facturar Abonos del Mes" title="Facturar Abonos del Mes">
+            <Receipt size={15} /> <span className="ge-btn-label-full">Facturar Abonos del Mes</span><span className="ge-btn-label-short">Abonos</span>
           </button>
-          <button type="button" className="ge-btn" onClick={handleExportCsv}>
-            <Download size={15} /> Exportar CSV
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportCsv} aria-label="Exportar CSV" title="Exportar CSV">
+            <Download size={15} /> <span className="ge-btn-label-hide">Exportar CSV</span>
           </button>
         </div>
       </div>

@@ -31,6 +31,11 @@ function getDateStr(daysOffset = 0) {
 router.get('/resumen', async (req, res) => {
   try {
     const todayStr = getDateStr(0);
+    const sevenDaysAgoStr = getDateStr(-6);
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
+
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
     sevenDaysAgo.setHours(0, 0, 0, 0);
@@ -44,29 +49,54 @@ router.get('/resumen', async (req, res) => {
       solicitudesAbiertas,
       entregasRecientes,
       movimientosPagosRecientes,
+      productosActivos,
     ] = await Promise.all([
       ConfiguracionEmpresa.findOne(),
       AgendaReparto.findAll({
         where: { fecha: todayStr },
         include: [{ model: Entrega, as: 'entregas' }],
       }),
-      Cliente.findAll({ where: { activo: true }, attributes: ['id', 'saldo_cuenta_corriente', 'envases_en_comodato'] }),
+      Cliente.findAll({
+        where: { activo: true },
+        attributes: ['id', 'nombre_completo', 'saldo_cuenta_corriente', 'envases_en_comodato'],
+      }),
       Usuario.count({ where: { rol: 'operario', habilitado: true } }),
       Usuario.count({ where: { rol: 'operario', habilitado: true, conectado: true } }),
       SolicitudReclamo.count({ where: { estado: { [Op.in]: ['pendiente', 'en_revision', 'en_proceso'] } } }),
       Entrega.findAll({
-        include: [{ model: AgendaReparto, as: 'agenda', attributes: ['fecha'] }],
-        where: {
-          created_at: { [Op.gte]: sevenDaysAgo },
-        },
+        include: [
+          {
+            model: AgendaReparto,
+            as: 'agenda',
+            attributes: ['fecha'],
+            where: { fecha: { [Op.between]: [sevenDaysAgoStr, todayStr] } },
+            required: true,
+          },
+        ],
       }),
       MovimientoCuentaCorriente.findAll({
         where: {
           tipo: 'pago',
-          fecha_movimiento: { [Op.gte]: sevenDaysAgo },
+          fecha_movimiento: { [Op.gte]: thirtyDaysAgo },
         },
+        order: [['fecha_movimiento', 'DESC']],
+      }),
+      Producto.findAll({
+        where: { activo: true },
+        attributes: ['id', 'sku', 'nombre', 'stock_disponible'],
+        order: [['stock_disponible', 'ASC']],
+        limit: 8,
       }),
     ]);
+
+    let pagosParaGrafico = movimientosPagosRecientes;
+    if (pagosParaGrafico.length === 0) {
+      pagosParaGrafico = await MovimientoCuentaCorriente.findAll({
+        where: { tipo: 'pago' },
+        order: [['fecha_movimiento', 'DESC']],
+        limit: 100,
+      });
+    }
 
     let entregasHoyTotal = 0;
     let entregasHoyCompletadas = 0;
@@ -114,7 +144,7 @@ router.get('/resumen', async (req, res) => {
       }
     }
 
-    for (const mov of movimientosPagosRecientes) {
+    for (const mov of pagosParaGrafico) {
       const fMov = mov.fecha_movimiento ? new Date(mov.fecha_movimiento).toISOString().slice(0, 10) : null;
       if (fMov && serieMap[fMov]) {
         serieMap[fMov].recaudacion += Number(mov.monto || 0);
@@ -173,6 +203,22 @@ router.get('/resumen', async (req, res) => {
       }),
     ]);
 
+    const envasesPorCliente = [...clientesActivos]
+      .sort((a, b) => Number(b.envases_en_comodato || 0) - Number(a.envases_en_comodato || 0))
+      .slice(0, 6)
+      .map((c) => ({
+        nombre: c.nombre_completo.length > 18 ? `${c.nombre_completo.slice(0, 16)}…` : c.nombre_completo,
+        envases: Number(c.envases_en_comodato || 0),
+        saldo: Math.round(Number(c.saldo_cuenta_corriente || 0)),
+      }));
+
+    const stockProductos = productosActivos.map((p) => ({
+      nombre: p.nombre.length > 20 ? `${p.nombre.slice(0, 18)}…` : p.nombre,
+      sku: p.sku,
+      stock: Number(p.stock_disponible || 0),
+      umbral: lowStockThreshold,
+    }));
+
     return res.json({
       empresa: config,
       kpis: {
@@ -191,6 +237,8 @@ router.get('/resumen', async (req, res) => {
         ultimos7Dias: Object.values(serieMap),
         estadosEntrega: Object.entries(estadosConteo).map(([estado, cantidad]) => ({ estado, cantidad })),
         formasPago: formasPagoSerie.length > 0 ? formasPagoSerie : [{ name: 'SIN PAGOS', value: 0 }],
+        envasesPorCliente,
+        stockProductos,
       },
       alertas: {
         umbrales: { debtThreshold, lowStockThreshold, expiryDays },

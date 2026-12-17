@@ -39,16 +39,18 @@ export default function LiveMapPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Visor de Geolocalización en Tiempo Real</h2>
           <p style={{ margin: '3px 0 0', fontSize: '0.85rem', color: 'var(--text-soft)' }}>
             Monitoreo en vivo de repartidores, puntos de despacho y paradas del día.
           </p>
         </div>
-        <button type="button" className="ge-btn" onClick={fetchLive}>
-          <RefreshCw size={15} /> Actualizar ahora
-        </button>
+        <div className="ge-section-actions">
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={fetchLive} aria-label="Actualizar ahora" title="Actualizar ahora">
+            <RefreshCw size={16} /> <span className="ge-btn-label-hide">Actualizar ahora</span>
+          </button>
+        </div>
       </div>
 
       <div className="ge-grid-split-right">

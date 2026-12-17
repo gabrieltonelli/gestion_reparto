@@ -66,16 +66,18 @@ export default function PuntosDespachoPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Puntos de Despacho y Bases</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Plantas, depósitos y bases logísticas desde donde parten los repartidores.
           </p>
         </div>
-        <button type="button" className="ge-btn ge-btn-primary" onClick={openNew}>
-          <Plus size={16} /> Nuevo Punto
-        </button>
+        <div className="ge-section-actions">
+          <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={openNew} aria-label="Nuevo Punto" title="Nuevo Punto">
+            <Plus size={16} /> <span className="ge-btn-label-full">Nuevo Punto</span><span className="ge-btn-label-short">Nuevo</span>
+          </button>
+        </div>
       </div>
 
       <div className="ge-grid-2">
