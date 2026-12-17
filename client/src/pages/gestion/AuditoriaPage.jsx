@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Eye, X, Download } from 'lucide-react';
+import { RefreshCw, Eye, X, FileSpreadsheet } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
-import { downloadCsv } from '../../utils/exportCsv';
+import { downloadExcel } from '../../utils/exportExcel';
 
 export default function AuditoriaPage() {
   const [logs, setLogs] = useState([]);
@@ -25,9 +25,9 @@ export default function AuditoriaPage() {
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, minWidth: 0 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Auditoría del Sistema (Triggers PostgreSQL)</h2>
+          <h2 style={{ margin: 0 }}>Auditoría</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
-            Registro inmutable de altas, modificaciones y eliminaciones capturadas automáticamente mediante triggers en base de datos.
+            Registro inmutable de altas, modificaciones y eliminaciones.
           </p>
         </div>
 
@@ -51,16 +51,19 @@ export default function AuditoriaPage() {
           </button>
           <button
             type="button"
-            className="ge-btn"
+            className="ge-btn ge-btn-icon-mobile"
+            aria-label="Exportar Excel"
+            title="Exportar Excel"
             onClick={() =>
-              downloadCsv(
-                `auditoria-${new Date().toISOString().slice(0, 10)}.csv`,
-                ['ID', 'Fecha', 'Tabla', 'Operacion', 'Usuario', 'Rol', 'IP', 'Descripcion'],
-                logs.map((l) => [l.id, l.created_at, l.tabla_afectada, l.operacion, l.usuario_email, l.usuario_rol, l.ip_origen, l.accion_descripcion])
+              downloadExcel(
+                `auditoria-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                ['ID', 'Fecha', 'Tabla', 'Operación', 'Usuario', 'Rol', 'IP', 'Descripción'],
+                logs.map((l) => [l.id, l.created_at, l.tabla_afectada, l.operacion, l.usuario_email, l.usuario_rol, l.ip_origen, l.accion_descripcion]),
+                { sheetName: 'Auditoria' }
               )
             }
           >
-            <Download size={15} /> CSV
+            <FileSpreadsheet size={15} /> <span className="ge-btn-label-hide">Excel</span>
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Calculator, Download, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { Calculator, FileSpreadsheet, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
-import { downloadCsv } from '../../utils/exportCsv';
+import { downloadExcel } from '../../utils/exportExcel';
 
 export default function RendicionesPage() {
   const [items, setItems] = useState([]);
@@ -43,9 +43,9 @@ export default function RendicionesPage() {
     load();
   };
 
-  const handleExportCsv = () => {
-    downloadCsv(
-      `rendiciones-${new Date().toISOString().slice(0, 10)}.csv`,
+  const handleExportExcel = () => {
+    downloadExcel(
+      `rendiciones-${new Date().toISOString().slice(0, 10)}.xlsx`,
       [
         'Fecha',
         'Recorrido',
@@ -58,22 +58,23 @@ export default function RendicionesPage() {
         'Cuenta Corriente',
         'Envases Entregados',
         'Envases Devueltos',
-        'Estado Rendicion',
+        'Estado Rendición',
       ],
       items.map((it) => [
         it.fecha,
         it.recorrido?.nombre || '-',
         it.operario?.nombre_completo || 'Sin asignar',
-        it.resumen.efectivo_esperado,
-        it.rendicion ? it.rendicion.efectivo_rendido : '-',
-        it.rendicion ? it.rendicion.diferencia_efectivo : '-',
-        it.resumen.transferencias_total,
-        it.resumen.mercadopago_total,
-        it.resumen.cuenta_corriente_total,
-        it.resumen.envases_entregados,
-        it.resumen.envases_devueltos,
+        Number(it.resumen.efectivo_esperado || 0),
+        it.rendicion ? Number(it.rendicion.efectivo_rendido || 0) : '',
+        it.rendicion ? Number(it.rendicion.diferencia_efectivo || 0) : '',
+        Number(it.resumen.transferencias_total || 0),
+        Number(it.resumen.mercadopago_total || 0),
+        Number(it.resumen.cuenta_corriente_total || 0),
+        Number(it.resumen.envases_entregados || 0),
+        Number(it.resumen.envases_devueltos || 0),
         it.rendicion ? it.rendicion.estado : 'abierta',
-      ])
+      ]),
+      { sheetName: 'Rendiciones' }
     );
   };
 
@@ -91,8 +92,8 @@ export default function RendicionesPage() {
           </p>
         </div>
         <div className="ge-section-actions">
-          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportCsv} aria-label="Exportar CSV" title="Exportar CSV">
-            <Download size={15} /> <span className="ge-btn-label-hide">Exportar CSV</span>
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportExcel} aria-label="Exportar Excel" title="Exportar Excel">
+            <FileSpreadsheet size={15} /> <span className="ge-btn-label-hide">Exportar Excel</span>
           </button>
         </div>
       </div>

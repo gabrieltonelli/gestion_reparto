@@ -6,7 +6,7 @@ import {
   Edit,
   RefreshCw,
   ExternalLink,
-  Download,
+  FileSpreadsheet,
   Search,
   X,
   Printer,
@@ -20,7 +20,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
-import { downloadCsv } from '../../utils/exportCsv';
+import { downloadExcel } from '../../utils/exportExcel';
 import MapPicker from '../../components/MapPicker';
 
 export default function ClientesPage() {
@@ -169,10 +169,10 @@ export default function ClientesPage() {
     setBatchQrModal({ open: true, items });
   };
 
-  const handleExportCsv = () => {
-    downloadCsv(
-      `clientes-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Codigo', 'Nombre', 'Telefono', 'Email', 'Direccion', 'Localidad', 'Planes y Productos', 'Saldo Cta Cte', 'Envases Comodato'],
+  const handleExportExcel = () => {
+    downloadExcel(
+      `clientes-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      ['Código', 'Nombre', 'Teléfono', 'Email', 'Dirección', 'Localidad', 'Planes y Productos', 'Saldo Cta Cte', 'Envases Comodato'],
       clientes.map((c) => {
         const asigs = c.asignaciones || [];
         const resumenAsigs =
@@ -192,10 +192,11 @@ export default function ClientesPage() {
           `${c.direccion} ${c.piso_depto || ''}`.trim(),
           c.localidad || '',
           resumenAsigs,
-          c.saldo_cuenta_corriente,
-          c.envases_en_comodato,
+          Number(c.saldo_cuenta_corriente || 0),
+          Number(c.envases_en_comodato || 0),
         ];
-      })
+      }),
+      { sheetName: 'Clientes' }
     );
   };
 
@@ -380,14 +381,14 @@ export default function ClientesPage() {
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Cartera de Clientes y Credenciales QR</h2>
+          <h2 style={{ margin: 0 }}>Clientes</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Administración de domicilios, planes asignados y código QR único por cliente.
           </p>
         </div>
         <div className="ge-section-actions">
-          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportCsv} aria-label="Exportar CSV" title="Exportar CSV">
-            <Download size={16} /> <span className="ge-btn-label-hide">Exportar CSV</span>
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportExcel} aria-label="Exportar Excel" title="Exportar Excel">
+            <FileSpreadsheet size={16} /> <span className="ge-btn-label-hide">Exportar Excel</span>
           </button>
           <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={openBatchQr} aria-label="Imprimir Etiquetas QR" title="Imprimir Etiquetas QR">
             <Printer size={16} /> <span className="ge-btn-label-hide">Imprimir Etiquetas QR</span>

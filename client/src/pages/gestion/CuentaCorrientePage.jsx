@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Wallet, Mail, PlusCircle, X, Download, Receipt, ChevronRight, Search } from 'lucide-react';
+import { Wallet, Mail, PlusCircle, X, FileSpreadsheet, Receipt, ChevronRight, Search } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
-import { downloadCsv } from '../../utils/exportCsv';
+import { downloadExcel } from '../../utils/exportExcel';
 
 export default function CuentaCorrientePage() {
   const [clientes, setClientes] = useState([]);
@@ -110,11 +110,18 @@ export default function CuentaCorrientePage() {
     }
   };
 
-  const handleExportCsv = () => {
-    downloadCsv(
-      `cuenta-corriente-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Codigo', 'Cliente', 'Direccion', 'Saldo', 'Envases Comodato'],
-      clientes.map((c) => [c.codigo_cliente, c.nombre_completo, c.direccion, c.saldo_cuenta_corriente, c.envases_en_comodato])
+  const handleExportExcel = () => {
+    downloadExcel(
+      `cuenta-corriente-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      ['Código', 'Cliente', 'Dirección', 'Saldo', 'Envases Comodato'],
+      clientes.map((c) => [
+        c.codigo_cliente,
+        c.nombre_completo,
+        c.direccion,
+        Number(c.saldo_cuenta_corriente || 0),
+        Number(c.envases_en_comodato || 0),
+      ]),
+      { sheetName: 'Cuenta Corriente' }
     );
   };
 
@@ -139,8 +146,8 @@ export default function CuentaCorrientePage() {
           <button type="button" className="ge-btn ge-btn-primary ge-btn-compact-mobile" onClick={handleFacturarAbonos} aria-label="Facturar Abonos del Mes" title="Facturar Abonos del Mes">
             <Receipt size={15} /> <span className="ge-btn-label-full">Facturar Abonos del Mes</span><span className="ge-btn-label-short">Abonos</span>
           </button>
-          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportCsv} aria-label="Exportar CSV" title="Exportar CSV">
-            <Download size={15} /> <span className="ge-btn-label-hide">Exportar CSV</span>
+          <button type="button" className="ge-btn ge-btn-icon-mobile" onClick={handleExportExcel} aria-label="Exportar Excel" title="Exportar Excel">
+            <FileSpreadsheet size={15} /> <span className="ge-btn-label-hide">Exportar Excel</span>
           </button>
         </div>
       </div>
