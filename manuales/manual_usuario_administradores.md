@@ -57,7 +57,7 @@ En la sección **Clientes y QR**:
 
 ## 4. Recorridos y Asignación de Operarios (Muchos a Muchos)
 
-En **Recorridos (M:N)** podés armar las rutas de trabajo (por ejemplo *Ruta Centro* o *Ruta Palermo*):
+En **Recorridos** podés armar las rutas de trabajo (por ejemplo *Ruta Centro* o *Ruta Palermo*):
 - Elegís qué **operarios** pueden cubrir cada recorrido (podés asignar varios operarios a un mismo recorrido y un mismo operario puede participar en varios recorridos).
 - Seleccionás y ordenás las **paradas de clientes** que integran la ruta.
 - Con el botón **"Optimizar Orden"**, el sistema reordena automáticamente las paradas calculando el recorrido más corto desde el punto de despacho para ahorrar kilómetros y combustible.
@@ -125,7 +125,7 @@ En **Usuarios y GPS** podés:
 - **Editar datos del operario o usuario** (nombre, email, teléfono, vehículo, rol, estado y GPS) tocando el botón **Editar**.
 - **Definir, resetear o generar contraseñas temporales** con el botón **Contraseña**: un Administrador puede hacerlo sobre cualquier operario o cuenta pendiente (y un SysAdmin sobre cualquier rol). Podés copiar la clave o enviarla por correo y exigir que el usuario la cambie por una propia en su próximo ingreso.
 
-![Gestión de usuarios y control de geolocalización](screenshots/usuarios.png)
+![Usuarios](screenshots/usuarios.png)
 
 ![Modal para definir o generar contraseña temporal](screenshots/usuarios-password.png)
 
@@ -136,7 +136,7 @@ En **Usuarios y GPS** podés:
 En **Solicitudes / QR** recibís todos los pedidos especiales, reclamos y solicitudes de cambio de domicilio enviados tanto por los clientes desde su QR como por los operarios desde la calle.
 - Cuando un cliente pide un **Cambio de Domicilio**, contás con el botón **"Aprobar y Actualizar Domicilio"** que actualiza automáticamente la dirección en la ficha del cliente.
 
-![Bandeja de solicitudes, pedidos QR y reclamos](screenshots/solicitudes.png)
+![Bandeja de solicitudes](screenshots/solicitudes.png)
 
 ---
 

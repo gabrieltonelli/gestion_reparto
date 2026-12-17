@@ -47,7 +47,7 @@ export default function SolicitudesPage() {
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, minWidth: 0 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Solicitudes, Pedidos QR, Reclamos y Cambios de Domicilio</h2>
+          <h2 style={{ margin: 0 }}>Solicitudes</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Bandeja unificada de tickets generados desde el QR de clientes, operarios en calle o administración.
           </p>
@@ -100,52 +100,52 @@ export default function SolicitudesPage() {
         {solicitudes.map((s) => {
           const isHighlighted = selectedTicket && s.numero_ticket === selectedTicket;
           return (
-          <div
-            key={s.id}
-            className="ge-card"
-            style={isHighlighted ? { border: '2px solid var(--primary)', boxShadow: 'var(--shadow-md)' } : undefined}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <strong>{s.numero_ticket}</strong>
-                  <span className="ge-badge ge-badge-info">{s.tipo.replace('_', ' ')}</span>
-                  <span className="ge-badge ge-badge-warning">{s.origen}</span>
-                  <span className={`ge-badge ${s.estado === 'resuelto' ? 'ge-badge-success' : s.estado === 'rechazado' ? 'ge-badge-danger' : 'ge-badge-warning'}`}>
-                    {s.estado}
-                  </span>
-                </div>
-                <h3 style={{ margin: '8px 0 4px' }}>{s.titulo}</h3>
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  Cliente: <strong>{s.cliente?.nombre_completo}</strong> ({s.cliente?.direccion})
-                </div>
-                <p style={{ margin: '8px 0 0', fontSize: '0.9rem' }}>{s.descripcion}</p>
+            <div
+              key={s.id}
+              className="ge-card"
+              style={isHighlighted ? { border: '2px solid var(--primary)', boxShadow: 'var(--shadow-md)' } : undefined}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong>{s.numero_ticket}</strong>
+                    <span className="ge-badge ge-badge-info">{s.tipo.replace('_', ' ')}</span>
+                    <span className="ge-badge ge-badge-warning">{s.origen}</span>
+                    <span className={`ge-badge ${s.estado === 'resuelto' ? 'ge-badge-success' : s.estado === 'rechazado' ? 'ge-badge-danger' : 'ge-badge-warning'}`}>
+                      {s.estado}
+                    </span>
+                  </div>
+                  <h3 style={{ margin: '8px 0 4px' }}>{s.titulo}</h3>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                    Cliente: <strong>{s.cliente?.nombre_completo}</strong> ({s.cliente?.direccion})
+                  </div>
+                  <p style={{ margin: '8px 0 0', fontSize: '0.9rem' }}>{s.descripcion}</p>
 
-                {s.tipo === 'cambio_domicilio' && s.datos_extra?.nueva_direccion && (
-                  <div style={{ marginTop: 8, padding: 10, borderRadius: 8, background: 'var(--bg-subtle)', fontSize: '0.85rem' }}>
-                    <MapPin size={14} style={{ verticalAlign: 'middle' }} /> <strong>Nuevo domicilio solicitado:</strong>{' '}
-                    {s.datos_extra.nueva_direccion} {s.datos_extra.nuevo_piso_depto || ''} — {s.datos_extra.nueva_localidad || ''}
+                  {s.tipo === 'cambio_domicilio' && s.datos_extra?.nueva_direccion && (
+                    <div style={{ marginTop: 8, padding: 10, borderRadius: 8, background: 'var(--bg-subtle)', fontSize: '0.85rem' }}>
+                      <MapPin size={14} style={{ verticalAlign: 'middle' }} /> <strong>Nuevo domicilio solicitado:</strong>{' '}
+                      {s.datos_extra.nueva_direccion} {s.datos_extra.nuevo_piso_depto || ''} — {s.datos_extra.nueva_localidad || ''}
+                    </div>
+                  )}
+                </div>
+
+                {s.estado !== 'resuelto' && s.estado !== 'rechazado' && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {s.tipo === 'cambio_domicilio' && (
+                      <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => updateEstado(s, 'resuelto', true)}>
+                        <MapPin size={14} /> Aprobar y Actualizar Domicilio
+                      </button>
+                    )}
+                    <button type="button" className="ge-btn ge-btn-sm ge-btn-success" onClick={() => updateEstado(s, 'resuelto', false)}>
+                      <CheckCircle2 size={14} /> Marcar Resuelto
+                    </button>
+                    <button type="button" className="ge-btn ge-btn-sm ge-btn-danger" onClick={() => updateEstado(s, 'rechazado', false)}>
+                      <XCircle size={14} /> Rechazar
+                    </button>
                   </div>
                 )}
               </div>
-
-              {s.estado !== 'resuelto' && s.estado !== 'rechazado' && (
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {s.tipo === 'cambio_domicilio' && (
-                    <button type="button" className="ge-btn ge-btn-sm ge-btn-primary" onClick={() => updateEstado(s, 'resuelto', true)}>
-                      <MapPin size={14} /> Aprobar y Actualizar Domicilio
-                    </button>
-                  )}
-                  <button type="button" className="ge-btn ge-btn-sm ge-btn-success" onClick={() => updateEstado(s, 'resuelto', false)}>
-                    <CheckCircle2 size={14} /> Marcar Resuelto
-                  </button>
-                  <button type="button" className="ge-btn ge-btn-sm ge-btn-danger" onClick={() => updateEstado(s, 'rechazado', false)}>
-                    <XCircle size={14} /> Rechazar
-                  </button>
-                </div>
-              )}
             </div>
-          </div>
           );
         })}
       </div>

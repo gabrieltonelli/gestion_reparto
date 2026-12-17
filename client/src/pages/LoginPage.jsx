@@ -210,7 +210,7 @@ export default function LoginPage() {
                 checked={remember}
                 onChange={(e) => setRemember(e.target.checked)}
               />
-              Recordar sesión en este dispositivo
+              Recordar
             </label>
 
             <button

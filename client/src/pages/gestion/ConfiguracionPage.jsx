@@ -59,7 +59,7 @@ export default function ConfiguracionPage() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div>
-        <h2 style={{ margin: 0 }}>Configuración del Sistema, Notificaciones y Feedback</h2>
+        <h2 style={{ margin: 0 }}>Configuración</h2>
         <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
           Parametrización del tipo de servicio, geocerca, SMTP, Push y revisión de sugerencias recibidas.
         </p>
