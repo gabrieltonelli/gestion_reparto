@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { sequelize, dialect } = require('../config/sequelize');
-const { Cliente, ClienteAsignacion } = require('../models');
+const { sequelize, dialect, withAudit } = require('../config/sequelize');
+const { Usuario, Cliente, ClienteAsignacion } = require('../models');
+const { deriveUsernameFromEmail } = require('../utils/username');
 const { seedDatabase } = require('./seed');
 
 async function backfillClienteAsignaciones() {
@@ -30,6 +31,48 @@ async function backfillClienteAsignaciones() {
   }
 }
 
+async function backfillUsernames() {
+  const usuarios = await Usuario.findAll({ order: [['created_at', 'ASC']] });
+  const used = new Set(
+    usuarios
+      .map((u) => (u.username ? String(u.username).trim().toLowerCase() : null))
+      .filter(Boolean)
+  );
+
+  let updatedCount = 0;
+  for (const u of usuarios) {
+    if (u.username || !u.email) continue;
+    const base = deriveUsernameFromEmail(u.email);
+    if (!base) continue;
+
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      const tag = `_${suffix}`;
+      candidate = `${base.slice(0, 80 - tag.length)}${tag}`;
+      suffix += 1;
+    }
+
+    await withAudit(
+      {
+        email: 'sistema@entregas.local',
+        rol: 'sistema',
+        ip: '127.0.0.1',
+        actionDesc: `Backfill de nombre de usuario (${candidate}) desde prefijo de email`,
+      },
+      async (transaction) => {
+        await u.update({ username: candidate }, { transaction });
+      }
+    );
+    used.add(candidate);
+    updatedCount += 1;
+  }
+
+  if (updatedCount > 0) {
+    console.log(`[Migrate] Backfill de ${updatedCount} nombre(s) de usuario realizado.`);
+  }
+}
+
 async function runMigrate() {
   try {
     console.log(`[Migrate] Conectando con dialecto '${dialect}'...`);
@@ -49,6 +92,7 @@ async function runMigrate() {
     }
 
     await seedDatabase();
+    await backfillUsernames();
     await backfillClienteAsignaciones();
     console.log('[Migrate] Migración y seed finalizados con éxito.');
     process.exit(0);

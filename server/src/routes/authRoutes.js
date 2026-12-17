@@ -1,6 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const { Op } = require('sequelize');
 const { withAudit } = require('../config/sequelize');
+const { deriveUsernameFromEmail } = require('../utils/username');
 const { supabasePublic, supabaseAdmin } = require('../config/supabase');
 const { Usuario, ConfiguracionEmpresa } = require('../models');
 const {
@@ -101,26 +103,36 @@ router.post('/dev-bypass', async (req, res) => {
 
 /**
  * POST /api/auth/login
- * Login con email y contraseña (compatible con hash local y Supabase Auth).
+ * Login con email o nombre de usuario y contraseña (compatible con hash local y Supabase Auth).
  */
 router.post('/login', async (req, res) => {
   try {
-    const { email, password, remember } = req.body;
+    const { identifier, email, password, remember } = req.body;
     const rememberSession = Boolean(remember);
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Debe ingresar correo electrónico y contraseña.' });
+    const rawLogin = String(identifier || email || '').trim().toLowerCase();
+    if (!rawLogin || !password) {
+      return res.status(400).json({ error: 'Debe ingresar usuario o correo electrónico y contraseña.' });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
-    let dbUser = await Usuario.findOne({ where: { email: normalizedEmail } });
+    let dbUser = await Usuario.findOne({
+      where: {
+        [Op.or]: [{ email: rawLogin }, { username: rawLogin }],
+      },
+    });
+
+    const emailForSupabase = dbUser
+      ? dbUser.email.toLowerCase()
+      : rawLogin.includes('@')
+        ? rawLogin
+        : null;
 
     let authenticatedViaSupabase = false;
     let supabaseUid = dbUser?.supabase_uid || null;
 
-    if (supabasePublic) {
+    if (supabasePublic && emailForSupabase) {
       try {
         const { data, error } = await supabasePublic.auth.signInWithPassword({
-          email: normalizedEmail,
+          email: emailForSupabase,
           password: String(password),
         });
         if (!error && data?.user) {
@@ -134,20 +146,26 @@ router.post('/login', async (req, res) => {
 
     if (!authenticatedViaSupabase) {
       if (!dbUser || !dbUser.password_hash) {
-        return res.status(401).json({ error: 'Credenciales inválidas. Verifique su correo y contraseña.' });
+        return res.status(401).json({ error: 'Credenciales inválidas. Verifique su usuario/correo y contraseña.' });
       }
       const isValid = await bcrypt.compare(String(password), dbUser.password_hash);
       if (!isValid) {
-        return res.status(401).json({ error: 'Credenciales inválidas. Verifique su correo y contraseña.' });
+        return res.status(401).json({ error: 'Credenciales inválidas. Verifique su usuario/correo y contraseña.' });
       }
     }
 
     const sysadminEmails = getSysadminEmailSet();
-    if (!dbUser && authenticatedViaSupabase) {
-      const assignedRol = sysadminEmails.has(normalizedEmail) ? 'sysadmin' : 'pendiente_aprobacion';
+    const resolvedEmail = (dbUser?.email || emailForSupabase || rawLogin).toLowerCase();
+    if (!dbUser && authenticatedViaSupabase && emailForSupabase) {
+      const assignedRol = sysadminEmails.has(resolvedEmail) ? 'sysadmin' : 'pendiente_aprobacion';
+      const baseUsername = deriveUsernameFromEmail(resolvedEmail);
+      const usernameOccupied = baseUsername
+        ? await Usuario.findOne({ where: { username: baseUsername } })
+        : null;
+
       dbUser = await withAudit(
         {
-          email: normalizedEmail,
+          email: resolvedEmail,
           rol: assignedRol,
           ip: req.ip,
           actionDesc: 'Alta automática tras login en Supabase Auth',
@@ -155,9 +173,10 @@ router.post('/login', async (req, res) => {
         async (transaction) => {
           return Usuario.create(
             {
-              email: normalizedEmail,
+              email: resolvedEmail,
+              username: !usernameOccupied ? baseUsername : null,
               supabase_uid: supabaseUid,
-              nombre_completo: normalizedEmail.split('@')[0],
+              nombre_completo: resolvedEmail.split('@')[0],
               proveedor_auth: 'email',
               rol: assignedRol,
               habilitado: true,
@@ -176,13 +195,14 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    const loginMethodLabel = rawLogin.includes('@') ? 'Email' : 'Usuario';
     await withAudit(
       {
         userId: dbUser.id,
         email: dbUser.email,
         rol: dbUser.rol,
         ip: req.ip,
-        actionDesc: `Inicio de sesión exitoso (Email/Contraseña${rememberSession ? ' · Dispositivo recordado' : ''})`,
+        actionDesc: `Inicio de sesión exitoso (${loginMethodLabel}/Contraseña${rememberSession ? ' · Dispositivo recordado' : ''})`,
       },
       async (transaction) => {
         await dbUser.update(
@@ -190,7 +210,7 @@ router.post('/login', async (req, res) => {
             conectado: true,
             ultima_conexion_at: new Date(),
             supabase_uid: dbUser.supabase_uid || supabaseUid,
-            rol: sysadminEmails.has(normalizedEmail) ? 'sysadmin' : dbUser.rol,
+            rol: sysadminEmails.has(resolvedEmail) ? 'sysadmin' : dbUser.rol,
           },
           { transaction }
         );

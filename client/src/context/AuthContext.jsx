@@ -82,11 +82,11 @@ export function AuthProvider({ children }) {
     };
   }, [user, refreshMe]);
 
-  const login = async (email, password, remember = true) => {
+  const login = async (identifier, password, remember = true) => {
     setAuthNotice('');
     const data = await apiFetch('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password, remember: Boolean(remember) }),
+      body: JSON.stringify({ identifier, email: identifier, password, remember: Boolean(remember) }),
     });
     setUser(data.user);
     lastValidatedAtRef.current = Date.now();

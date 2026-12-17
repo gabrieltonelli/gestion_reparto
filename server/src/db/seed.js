@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { withAudit } = require('../config/sequelize');
+const { deriveUsernameFromEmail } = require('../utils/username');
 const {
   ConfiguracionEmpresa,
   Usuario,
@@ -79,6 +80,7 @@ async function seedDatabase() {
       await Usuario.create(
         {
           email: sysadminEmail,
+          username: deriveUsernameFromEmail(sysadminEmail),
           nombre_completo: 'Gabriel SysAdmin',
           telefono: '+54 11 4000-0001',
           password_hash: sysadminHash,
@@ -93,6 +95,7 @@ async function seedDatabase() {
       await Usuario.create(
         {
           email: 'admin@entregas.local',
+          username: 'admin',
           nombre_completo: 'Lucía Fernández (Admin)',
           telefono: '+54 11 4000-0002',
           password_hash: adminHash,
@@ -107,6 +110,7 @@ async function seedDatabase() {
       const operario1 = await Usuario.create(
         {
           email: 'operario1@entregas.local',
+          username: 'operario1',
           nombre_completo: 'Carlos Méndez',
           telefono: '+54 11 5501-1020',
           password_hash: operarioHash,
@@ -126,6 +130,7 @@ async function seedDatabase() {
       const operario2 = await Usuario.create(
         {
           email: 'operario2@entregas.local',
+          username: 'operario2',
           nombre_completo: 'Martín Quiroga',
           telefono: '+54 11 5501-3040',
           password_hash: operarioHash,

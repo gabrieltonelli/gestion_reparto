@@ -71,6 +71,11 @@ const Usuario = sequelize.define(
       allowNull: false,
       unique: true,
     },
+    username: {
+      type: DataTypes.STRING(80),
+      allowNull: true,
+      unique: true,
+    },
     nombre_completo: {
       type: DataTypes.STRING(150),
       allowNull: false,

@@ -30,6 +30,7 @@ const {
 } = require('../services/recurrenceService');
 const emailService = require('../services/emailService');
 const pushService = require('../services/pushService');
+const { normalizeUsername } = require('../utils/username');
 
 const ASIGNACIONES_INCLUDE = {
   model: ClienteAsignacion,
@@ -139,6 +140,7 @@ router.post('/usuarios', async (req, res) => {
   try {
     const {
       email,
+      username,
       nombre_completo,
       telefono,
       password,
@@ -159,6 +161,19 @@ router.post('/usuarios', async (req, res) => {
       return res.status(409).json({ error: 'Ya existe un usuario con ese email.' });
     }
 
+    let normalizedUsername = null;
+    try {
+      normalizedUsername = normalizeUsername(username);
+    } catch (uErr) {
+      return res.status(400).json({ error: uErr.message });
+    }
+    if (normalizedUsername) {
+      const usernameExists = await Usuario.findOne({ where: { username: normalizedUsername } });
+      if (usernameExists) {
+        return res.status(409).json({ error: 'Ya existe un usuario registrado con ese nombre de usuario.' });
+      }
+    }
+
     const hash = password ? await bcrypt.hash(String(password), 10) : null;
     const supabaseUid = password
       ? await syncSupabasePassword(
@@ -171,6 +186,7 @@ router.post('/usuarios', async (req, res) => {
       return Usuario.create(
         {
           email: normalizedEmail,
+          username: normalizedUsername || null,
           nombre_completo: String(nombre_completo).trim(),
           telefono: telefono || null,
           password_hash: hash,
@@ -186,6 +202,9 @@ router.post('/usuarios', async (req, res) => {
     });
     return res.status(201).json({ usuario: serializeSafeUser(created) });
   } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({ error: 'El email o nombre de usuario ingresado ya está en uso.' });
+    }
     return res.status(500).json({ error: err.message });
   }
 });
@@ -223,6 +242,24 @@ router.put('/usuarios/:id', async (req, res) => {
       }
     }
 
+    if (req.body.username !== undefined) {
+      let normalizedUsername;
+      try {
+        normalizedUsername = normalizeUsername(req.body.username);
+      } catch (uErr) {
+        return res.status(400).json({ error: uErr.message });
+      }
+      if (normalizedUsername) {
+        const usernameConflict = await Usuario.findOne({
+          where: { username: normalizedUsername, id: { [Op.ne]: target.id } },
+        });
+        if (usernameConflict) {
+          return res.status(409).json({ error: 'Ya existe otro usuario registrado con ese nombre de usuario.' });
+        }
+      }
+      fields.username = normalizedUsername;
+    }
+
     if (req.body.nombre_completo !== undefined) fields.nombre_completo = String(req.body.nombre_completo).trim();
     if (req.body.telefono !== undefined) fields.telefono = req.body.telefono ? String(req.body.telefono).trim() : null;
     if (req.body.rol !== undefined) fields.rol = req.body.rol;
@@ -248,6 +285,9 @@ router.put('/usuarios/:id', async (req, res) => {
 
     return res.json({ usuario: serializeSafeUser(updated) });
   } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({ error: 'El email o nombre de usuario ingresado ya está en uso.' });
+    }
     return res.status(500).json({ error: err.message });
   }
 });

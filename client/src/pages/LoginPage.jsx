@@ -172,12 +172,15 @@ export default function LoginPage() {
         {mode === 'login' ? (
           <form onSubmit={handleLogin} style={{ display: 'grid', gap: 12 }}>
             <div>
-              <label className="ge-label">Correo electrónico</label>
+              <label className="ge-label">Usuario o correo electrónico</label>
               <input
-                type="email"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
                 className="ge-input"
                 required
-                placeholder="usuario@empresa.com"
+                placeholder="usuario o usuario@empresa.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

@@ -3,8 +3,11 @@ import { UserPlus, MapPin, ShieldCheck, X, KeyRound, Copy, Check, RefreshCw, Eye
 import { apiFetch } from '../../utils/api';
 import { useAuth } from '../../context/AuthContext';
 
+const USERNAME_REGEX = /^[a-z0-9._-]{2,80}$/;
+
 const EMPTY_FORM = {
   email: '',
+  username: '',
   nombre_completo: '',
   telefono: '',
   password: '',
@@ -60,6 +63,7 @@ export default function UsuariosPage() {
     setEditingUser(u);
     setForm({
       email: u.email || '',
+      username: u.username || '',
       nombre_completo: u.nombre_completo || '',
       telefono: u.telefono || '',
       password: '',
@@ -77,9 +81,33 @@ export default function UsuariosPage() {
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
+
+    const normalizedUsername = form.username.trim().toLowerCase();
+    if (normalizedUsername) {
+      if (!USERNAME_REGEX.test(normalizedUsername)) {
+        setErrorMsg(
+          'El nombre de usuario debe tener entre 2 y 80 caracteres (letras, números, punto, guion o guion bajo, sin espacios ni @).'
+        );
+        return;
+      }
+      const duplicate = usuarios.find(
+        (u) =>
+          u.username &&
+          String(u.username).trim().toLowerCase() === normalizedUsername &&
+          (!editingUser || u.id !== editingUser.id)
+      );
+      if (duplicate) {
+        setErrorMsg(
+          `El nombre de usuario "${normalizedUsername}" ya existe (asignado a ${duplicate.nombre_completo}).`
+        );
+        return;
+      }
+    }
+
     try {
       if (editingUser) {
-        const { password, debe_cambiar_password, ...editPayload } = form;
+        const { password, debe_cambiar_password, ...rest } = form;
+        const editPayload = { ...rest, username: normalizedUsername || null };
         await apiFetch(`/gestion/usuarios/${editingUser.id}`, {
           method: 'PUT',
           body: JSON.stringify(editPayload),
@@ -88,7 +116,7 @@ export default function UsuariosPage() {
       } else {
         await apiFetch('/gestion/usuarios', {
           method: 'POST',
-          body: JSON.stringify(form),
+          body: JSON.stringify({ ...form, username: normalizedUsername || null }),
         });
         setStatusMsg(`Usuario ${form.nombre_completo} creado correctamente.`);
       }
@@ -180,6 +208,7 @@ export default function UsuariosPage() {
             <thead>
               <tr>
                 <th>Nombre</th>
+                <th>Usuario</th>
                 <th>Email / Teléfono</th>
                 <th>Rol</th>
                 <th>Estado</th>
@@ -200,6 +229,13 @@ export default function UsuariosPage() {
                         </span>
                       )}
                     </div>
+                  </td>
+                  <td data-label="Usuario">
+                    {u.username ? (
+                      <span className="ge-badge ge-badge-info">@{u.username}</span>
+                    ) : (
+                      <span style={{ color: 'var(--text-soft)' }}>-</span>
+                    )}
                   </td>
                   <td data-label="Email / Teléfono">
                     <div>
@@ -274,7 +310,7 @@ export default function UsuariosPage() {
                 <X size={16} />
               </button>
             </div>
-            {errorMsg && <div className="ge-badge ge-badge-danger" style={{ width: '100%', padding: 8, marginBottom: 10 }}>{errorMsg}</div>}
+            {errorMsg && <div className="ge-badge ge-badge-danger" style={{ width: '100%', padding: 8, marginBottom: 10, whiteSpace: 'normal' }}>{errorMsg}</div>}
             <form onSubmit={handleSaveUser} style={{ display: 'grid', gap: 10 }}>
               <div>
                 <label className="ge-label">Nombre completo</label>
@@ -283,6 +319,21 @@ export default function UsuariosPage() {
               <div>
                 <label className="ge-label">Email</label>
                 <input type="email" className="ge-input" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </div>
+              <div>
+                <label className="ge-label">Nombre de usuario (opcional)</label>
+                <input
+                  type="text"
+                  className="ge-input"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  placeholder="Ej: operario1 (opcional)"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                />
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-soft)', marginTop: 3 }}>
+                  Opcional. Permite iniciar sesión sin escribir el correo completo.
+                </div>
               </div>
               <div>
                 <label className="ge-label">Teléfono</label>
