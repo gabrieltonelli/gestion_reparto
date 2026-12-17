@@ -1,13 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import {
   Navigation,
   CheckCircle2,
   MapPin,
-  Radio,
   X,
   ExternalLink,
-  Bell,
-  PackageCheck,
   MessageCircle,
   WifiOff,
   RefreshCw,
@@ -15,7 +13,6 @@ import {
   Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
-import { subscribeToWebPush } from '../../utils/pushClient';
 import { getQueuedOps, enqueueOp, flushQueue } from '../../utils/offlineQueue';
 import SignaturePad from '../../components/SignaturePad';
 
@@ -37,13 +34,12 @@ function cleanPhoneForWa(phone) {
 }
 
 export default function OperarioHomePage() {
-  const [jornada, setJornada] = useState(null);
-  const [myPos, setMyPos] = useState({ lat: -34.6012, lng: -58.3845 });
-  const [gpsStatus, setGpsStatus] = useState('Listo');
+  const { jornada, loadJornada, myPos, setGpsStatus } = useOutletContext();
   const [searchStop, setSearchStop] = useState('');
   const [deliveryModal, setDeliveryModal] = useState(null);
   const [paymentModal, setPaymentModal] = useState(null);
   const [receiptInfo, setReceiptInfo] = useState(null);
+  const [opNotice, setOpNotice] = useState('');
   const [pendingOfflineCount, setPendingOfflineCount] = useState(() => getQueuedOps().length);
 
   const [form, setForm] = useState({
@@ -67,68 +63,22 @@ export default function OperarioHomePage() {
     anotaciones: '',
   });
 
-  const loadJornada = useCallback(async () => {
-    const res = await apiFetch('/operario/mi-jornada');
-    setJornada(res);
-  }, []);
-
   const trySyncOffline = useCallback(async () => {
     const result = await flushQueue(apiFetch);
     setPendingOfflineCount(result.remaining);
     if (result.synced > 0) {
-      setGpsStatus(`Sincronizadas ${result.synced} operaciones offline`);
+      const msg = `Sincronizadas ${result.synced} operaciones offline`;
+      setOpNotice(msg);
+      if (setGpsStatus) setGpsStatus(msg);
       await loadJornada();
     }
-  }, [loadJornada]);
+  }, [loadJornada, setGpsStatus]);
 
   useEffect(() => {
-    loadJornada();
     const onOnline = () => trySyncOffline();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [loadJornada, trySyncOffline]);
-
-  const sendLocation = useCallback(
-    async (lat, lng, precision = 15) => {
-      if (!jornada?.geolocalizacion_habilitada) {
-        setGpsStatus('GPS deshabilitado por Administración');
-        return;
-      }
-      try {
-        await apiFetch('/operario/ubicacion', {
-          method: 'POST',
-          body: JSON.stringify({
-            lat,
-            lng,
-            precision_m: precision,
-            agenda_id: jornada?.agendas?.[0]?.id || null,
-          }),
-        });
-        setMyPos({ lat, lng });
-        setGpsStatus(`Ubicación enviada (${new Date().toLocaleTimeString('es-AR')})`);
-      } catch (err) {
-        setGpsStatus(err.message);
-      }
-    },
-    [jornada]
-  );
-
-  useEffect(() => {
-    if (!jornada?.geolocalizacion_habilitada) return;
-    if (!navigator.geolocation) return;
-
-    const intervalMs = Number(import.meta.env.VITE_OPERATOR_GPS_INTERVAL_MS || 15000);
-    const reportOnce = () => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => sendLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
-        () => {},
-        { enableHighAccuracy: true, timeout: 6000 }
-      );
-    };
-    reportOnce();
-    const timer = setInterval(reportOnce, intervalMs);
-    return () => clearInterval(timer);
-  }, [jornada?.geolocalizacion_habilitada, sendLocation]);
+  }, [trySyncOffline]);
 
   const openDelivery = (entrega) => {
     setDeliveryModal(entrega);
@@ -204,9 +154,9 @@ export default function OperarioHomePage() {
         });
         setPendingOfflineCount(count);
         setDeliveryModal(null);
-        setGpsStatus('Sin conexión: entrega guardada en cola offline para sincronizar.');
+        setOpNotice('Sin conexión: entrega guardada en cola offline para sincronizar.');
       } else {
-        setGpsStatus(err.message);
+        setOpNotice(err.message);
       }
     }
   };
@@ -246,21 +196,25 @@ export default function OperarioHomePage() {
         });
         setPendingOfflineCount(count);
         setPaymentModal(null);
-        setGpsStatus('Sin conexión: cobro guardado en cola offline para sincronizar.');
+        setOpNotice('Sin conexión: cobro guardado en cola offline para sincronizar.');
       } else {
-        setGpsStatus(err.message);
+        setOpNotice(err.message);
       }
     }
   };
 
   if (!jornada) return <div className="ge-card">Cargando ruta del día...</div>;
 
-  const caja = jornada.resumenCaja || {};
-  const carga = jornada.resumenCarga || [];
   const searchLower = searchStop.trim().toLowerCase();
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
+      {opNotice && (
+        <div className="ge-badge ge-badge-info" style={{ padding: '10px 14px', whiteSpace: 'normal' }}>
+          {opNotice}
+        </div>
+      )}
+
       {pendingOfflineCount > 0 && (
         <div className="ge-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderColor: 'var(--warning)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem' }}>
@@ -310,67 +264,6 @@ export default function OperarioHomePage() {
         </div>
       )}
 
-      {/* Tarjeta Hoja de Carga y Mi Caja del Día */}
-      <div className="ge-card" style={{ display: 'grid', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <PackageCheck size={18} color="var(--primary)" />
-          <strong>Hoja de Carga y Mi Caja del Día</strong>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: '0.82rem' }}>
-          <div style={{ padding: 8, borderRadius: 8, background: 'var(--bg-subtle)' }}>
-            <div style={{ color: 'var(--text-soft)' }}>Efectivo mano</div>
-            <strong>${Number(caja.efectivo || 0).toLocaleString('es-AR')}</strong>
-          </div>
-          <div style={{ padding: 8, borderRadius: 8, background: 'var(--bg-subtle)' }}>
-            <div style={{ color: 'var(--text-soft)' }}>Digital (TRF/MP)</div>
-            <strong>${Number((caja.transferencia || 0) + (caja.mercadopago || 0)).toLocaleString('es-AR')}</strong>
-          </div>
-          <div style={{ padding: 8, borderRadius: 8, background: 'var(--bg-subtle)' }}>
-            <div style={{ color: 'var(--text-soft)' }}>Envases E / D</div>
-            <strong>{caja.envases_entregados || 0} / {caja.envases_devueltos || 0}</strong>
-          </div>
-        </div>
-        {carga.length > 0 && (
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            <strong>Carga del vehículo:</strong>{' '}
-            {carga.map((c) => `${c.nombre} (${c.cantidad_pendiente} pend. / ${c.cantidad_total} total)`).join(' · ')}
-          </div>
-        )}
-      </div>
-
-      {/* Geolocalización */}
-      <div className="ge-card" style={{ display: 'grid', gap: 8 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Radio size={18} color={jornada.geolocalizacion_habilitada ? 'var(--success)' : 'var(--danger)'} />
-            <strong>Geolocalización en vivo</strong>
-          </div>
-          <span className={`ge-badge ${jornada.geolocalizacion_habilitada ? 'ge-badge-success' : 'ge-badge-danger'}`}>
-            {jornada.geolocalizacion_habilitada ? 'Habilitada' : 'Bloqueada por Gestión'}
-          </span>
-        </div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--text-soft)' }}>
-          Estado: {gpsStatus} · Posición: {myPos.lat.toFixed(4)}, {myPos.lng.toFixed(4)}
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="ge-btn ge-btn-sm"
-            disabled={!jornada.geolocalizacion_habilitada}
-            onClick={() => sendLocation(myPos.lat + 0.0005, myPos.lng - 0.0004, 10)}
-          >
-            <MapPin size={14} /> Enviar Ubicación Ahora
-          </button>
-          <button
-            type="button"
-            className="ge-btn ge-btn-sm"
-            onClick={() => subscribeToWebPush().then(() => setGpsStatus('Notificaciones Push activas')).catch((e) => setGpsStatus(e.message))}
-          >
-            <Bell size={14} /> Activar Push
-          </button>
-        </div>
-      </div>
-
       {/* Buscador rápido */}
       <div className="ge-card" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 10 }}>
         <Search size={16} color="var(--text-soft)" />
@@ -393,11 +286,15 @@ export default function OperarioHomePage() {
               ent.cliente?.direccion?.toLowerCase().includes(searchLower)
             );
           });
+          const completadas = entregasFiltradas.filter((e) => e.estado === 'entregado').length;
           return (
             <div key={ag.id} style={{ display: 'grid', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3 style={{ margin: 0 }}>{ag.recorrido?.nombre}</h3>
-                <span className="ge-badge ge-badge-info">{entregasFiltradas.length} paradas</span>
+              <div className="ge-stops-header">
+                <h3>{ag.recorrido?.nombre}</h3>
+                <span className="ge-stops-pill">
+                  <MapPin size={12} />
+                  {completadas}/{entregasFiltradas.length} paradas
+                </span>
               </div>
 
               {entregasFiltradas.map((ent) => {

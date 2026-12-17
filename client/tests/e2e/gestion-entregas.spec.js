@@ -164,13 +164,20 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('button', { name: /Operario 1/i }).click();
     await page.waitForURL('**/operario');
 
-    await expect(page.getByText(/Hoja de Carga y Mi Caja del Día/i)).toBeVisible();
-    await expect(page.getByText(/Geolocalización en vivo/i)).toBeVisible();
-    await expect(page.getByText(/Laura Gómez/i).first()).toBeVisible();
-    await shot(page, 'operario-mobile-ruta.png');
+    await page.getByRole('button', { name: /Carga del camión/i }).click();
+    const cargaDialog = page.getByRole('dialog', { name: /Carga del camión/i });
+    await expect(cargaDialog).toBeVisible();
+    await expect(cargaDialog.getByText(/Ítems a cargar en el camión/i)).toBeVisible();
+    await cargaDialog.getByRole('button', { name: /Cerrar carga del camión/i }).click();
 
+    await page.getByRole('button', { name: /Abrir menú/i }).click();
+    await expect(page.getByText(/Geolocalización en vivo/i)).toBeVisible();
     await page.getByRole('button', { name: /Enviar Ubicación Ahora/i }).click();
     await expect(page.getByText(/Ubicación enviada/i)).toBeVisible();
+    await page.getByRole('button', { name: /Cerrar menú lateral/i }).click();
+
+    await expect(page.getByText(/Laura Gómez/i).first()).toBeVisible();
+    await shot(page, 'operario-mobile-ruta.png');
 
     // Abrir modal de entrega (cobro desactivado por defecto) y dibujar firma digital en el canvas
     await page.getByRole('button', { name: /Registrar Entrega/i }).first().click();
@@ -291,6 +298,7 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     await page.getByRole('button', { name: /Guardar Nueva Contraseña/i }).click();
 
     await page.waitForURL('**/operario');
+    await page.getByRole('button', { name: /Abrir menú/i }).click();
     await expect(page.getByText(/Martín Quiroga/i)).toBeVisible();
   });
 
