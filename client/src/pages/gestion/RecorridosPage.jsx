@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Edit, Users, X, Sparkles } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import RecorridoRouteMap from '../../components/RecorridoRouteMap';
 
 export default function RecorridosPage() {
   const [recorridos, setRecorridos] = useState([]);
@@ -108,10 +109,10 @@ export default function RecorridosPage() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div className="ge-section-header">
         <div>
-          <h2 style={{ margin: 0 }}>Recorridos y Asignación de Operarios (M:N)</h2>
+          <h2 style={{ margin: 0 }}>Recorridos</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
             Configurá rutas habituales, asociá múltiples operarios por recorrido y ordená las paradas de clientes.
           </p>
@@ -127,7 +128,15 @@ export default function RecorridosPage() {
 
       <div className="ge-grid-2">
         {recorridos.map((r) => (
-          <div key={r.id} className="ge-card" style={{ borderLeft: `5px solid ${r.color_hex || '#0284c7'}` }}>
+          <div
+            key={r.id}
+            className="ge-card"
+            style={{
+              borderLeft: `5px solid ${r.color_hex || '#0284c7'}`,
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <div>
                 <h3 style={{ margin: 0 }}>{r.nombre}</h3>
@@ -170,6 +179,10 @@ export default function RecorridosPage() {
                   </li>
                 ))}
               </ol>
+            </div>
+
+            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+              <RecorridoRouteMap recorrido={r} />
             </div>
           </div>
         ))}
