@@ -44,8 +44,8 @@ export default function SolicitudesPage() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, minWidth: 0 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Solicitudes, Pedidos QR, Reclamos y Cambios de Domicilio</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
@@ -53,7 +53,7 @@ export default function SolicitudesPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="ge-section-actions">
           <select className="ge-select" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
             <option value="">Todos los tipos</option>
             <option value="pedido_especial">Pedido especial</option>

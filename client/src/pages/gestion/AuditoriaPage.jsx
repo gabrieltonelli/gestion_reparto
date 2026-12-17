@@ -22,8 +22,8 @@ export default function AuditoriaPage() {
   }, [tabla, operacion]);
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, minWidth: 0 }}>
+      <div className="ge-section-header">
         <div>
           <h2 style={{ margin: 0 }}>Auditoría del Sistema (Triggers PostgreSQL)</h2>
           <p style={{ margin: '3px 0 0', color: 'var(--text-soft)', fontSize: '0.86rem' }}>
@@ -31,7 +31,7 @@ export default function AuditoriaPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="ge-section-actions">
           <select className="ge-select" value={tabla} onChange={(e) => setTabla(e.target.value)}>
             <option value="">Todas las tablas</option>
             {['usuarios', 'clientes', 'recorridos', 'agenda_reparto', 'entregas', 'movimientos_cuenta_corriente', 'solicitudes_reclamos', 'productos', 'planes_promociones'].map((t) => (

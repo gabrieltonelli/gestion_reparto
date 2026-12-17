@@ -457,6 +457,74 @@ a {
   flex-wrap: wrap;
 }
 
+/* Lista Saldos por Cliente (Cuenta Corriente) */
+.ge-cc-client-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ge-cc-client-row {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ge-cc-client-row:hover,
+.ge-cc-client-row.is-active {
+  border-color: var(--primary);
+  background: var(--bg-hover);
+}
+
+.ge-cc-client-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ge-cc-client-name {
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ge-cc-client-meta {
+  font-size: 0.76rem;
+  color: var(--text-soft);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ge-cc-client-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ge-cc-client-right .ge-badge {
+  white-space: nowrap;
+}
+
 .ge-btn-label-short {
   display: none;
 }
@@ -740,18 +808,26 @@ body:has(.ge-drawer-backdrop) .ge-content {
     display: none !important;
   }
   .ge-section-header {
-    flex-wrap: nowrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
   }
   .ge-section-header > div:first-child {
     min-width: 0;
-    flex: 1;
+    width: 100%;
   }
   .ge-section-actions {
-    flex-wrap: nowrap;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     gap: 6px;
-    flex-shrink: 0;
+  }
+  .ge-section-actions .ge-input,
+  .ge-section-actions .ge-select {
+    min-width: 0;
+    max-width: 100%;
+    width: auto;
+    flex: 1 1 130px;
   }
   .ge-btn-label-hide,
   .ge-btn-label-full {
@@ -866,6 +942,14 @@ body:has(.ge-drawer-backdrop) .ge-content {
   }
   .ge-table.ge-table-cards td:has(+ .ge-td-actions) {
     border-bottom: none;
+  }
+  .ge-table.ge-table-cards td:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+  }
+  .ge-modal .ge-table.ge-table-cards tr {
+    background: var(--bg-subtle);
+    box-shadow: none;
   }
   .ge-table.ge-table-cards td.ge-td-actions {
     display: block;

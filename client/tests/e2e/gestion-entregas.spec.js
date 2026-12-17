@@ -118,13 +118,16 @@ test.describe('Gestión de Entregas (GE) - Suite E2E Funcional y Capturas', () =
     }
     await shot(page, 'agenda.png');
 
-    // Cuenta Corriente: Pago + Facturar Abonos del Mes
+    // Cuenta Corriente: Pago en modal de detalle + Facturar Abonos del Mes
     await navigateDrawer(page, /Cuenta Corriente/i);
     await expect(page.getByText(/Saldos por Cliente/i)).toBeVisible();
+    await page.locator('.ge-cc-client-row').first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: /Registrar Pago \/ Ajuste/i }).click();
     await page.locator('input[type="number"]').fill('1000');
     await page.getByRole('button', { name: /Guardar Movimiento/i }).click();
-    await expect(page.getByText(/Movimiento registrado correctamente/i)).toBeVisible();
+    await expect(page.getByText(/Movimiento registrado correctamente/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Cerrar detalle/i }).click();
     await page.getByRole('button', { name: /Facturar Abonos del Mes/i }).click();
     await expect(page.getByText(/Facturación .* completada/i)).toBeVisible();
     await shot(page, 'cuenta-corriente.png');
