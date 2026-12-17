@@ -100,7 +100,7 @@ export default function CuentaCorrientePage() {
 
       {statusMsg && <div className="ge-badge ge-badge-info" style={{ padding: '10px 14px' }}>{statusMsg}</div>}
 
-      <div className="ge-grid-2" style={{ gridTemplateColumns: 'minmax(280px, 1fr) minmax(0, 1.6fr)' }}>
+      <div className="ge-grid-split-left">
         <div className="ge-card">
           <h3 style={{ marginTop: 0 }}>Saldos por Cliente</h3>
           <div style={{ display: 'grid', gap: 8 }}>

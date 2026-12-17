@@ -51,7 +51,7 @@ export default function LiveMapPage() {
         </button>
       </div>
 
-      <div className="ge-grid-2" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)' }}>
+      <div className="ge-grid-split-right">
         <div className="ge-card" style={{ padding: 10 }}>
           <div style={{ height: 480, borderRadius: 10, overflow: 'hidden' }}>
             {!loading && (

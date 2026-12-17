@@ -47,7 +47,11 @@ const NAV_ITEMS = [
 ];
 
 function getInitials(name = '') {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  const cleaned = String(name)
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'U';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
@@ -156,11 +160,11 @@ export default function GestorLayout() {
             >
               <Menu size={18} />
             </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
               <div className="ge-brand-badge" style={{ width: 32, height: 32, fontSize: '0.82rem', borderRadius: 8 }}>
                 {import.meta.env.VITE_APP_EXTRA_SHORT || 'GE'}
               </div>
-              <div>
+              <div className="ge-topbar-brand-text" style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 800, fontSize: '0.95rem', lineHeight: 1.2 }}>
                   {import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}
                 </div>
