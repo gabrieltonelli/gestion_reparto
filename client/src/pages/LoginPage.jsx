@@ -6,13 +6,16 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 export default function LoginPage() {
-  const { user, login, devBypassLogin } = useAuth();
+  const { user, loading: authLoading, authNotice, clearAuthNotice, login, devBypassLogin } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(
+    (import.meta.env.VITE_LOGIN_REMEMBER_DEFAULT ?? 'true') !== 'false'
+  );
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [bypassConfig, setBypassConfig] = useState({ enabled: false, profiles: [] });
@@ -24,30 +27,32 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      if (user.rol === 'pendiente_aprobacion') navigate('/pendiente');
-      else if (user.debe_cambiar_password) navigate('/cambiar-password');
-      else if (user.rol === 'operario') navigate('/operario');
-      else navigate('/gestion');
+      if (user.rol === 'pendiente_aprobacion') navigate('/pendiente', { replace: true });
+      else if (user.debe_cambiar_password) navigate('/cambiar-password', { replace: true });
+      else if (user.rol === 'operario') navigate('/operario', { replace: true });
+      else navigate('/gestion', { replace: true });
     }
   }, [user, navigate]);
 
   useEffect(() => {
+    if (authLoading || user) return;
     apiFetch('/auth/bypass-config')
       .then((res) => setBypassConfig(res))
       .catch(() => setBypassConfig({ enabled: false, profiles: [] }));
-  }, []);
+  }, [authLoading, user]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     setInfo('');
+    clearAuthNotice();
     try {
-      const logged = await login(email, password);
-      if (logged.rol === 'pendiente_aprobacion') navigate('/pendiente');
-      else if (logged.debe_cambiar_password) navigate('/cambiar-password');
-      else if (logged.rol === 'operario') navigate('/operario');
-      else navigate('/gestion');
+      const logged = await login(email, password, remember);
+      if (logged.rol === 'pendiente_aprobacion') navigate('/pendiente', { replace: true });
+      else if (logged.debe_cambiar_password) navigate('/cambiar-password', { replace: true });
+      else if (logged.rol === 'operario') navigate('/operario', { replace: true });
+      else navigate('/gestion', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -87,16 +92,36 @@ export default function LoginPage() {
   const handleBypass = async (profileKey) => {
     setLoading(true);
     setError('');
+    clearAuthNotice();
     try {
-      const logged = await devBypassLogin(profileKey);
-      if (logged.rol === 'operario') navigate('/operario');
-      else navigate('/gestion');
+      const logged = await devBypassLogin(profileKey, remember);
+      if (logged.rol === 'operario') navigate('/operario', { replace: true });
+      else navigate('/gestion', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   };
+
+  if (authLoading || user) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          color: 'var(--text-soft)',
+          fontSize: '0.92rem',
+        }}
+      >
+        Verificando sesión...
+      </div>
+    );
+  }
+
+  const displayError = error || authNotice;
 
   return (
     <div
@@ -133,9 +158,9 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {error && (
-          <div className="ge-badge ge-badge-danger" style={{ width: '100%', padding: '10px 12px', marginBottom: 12, borderRadius: 9 }}>
-            {error}
+        {displayError && (
+          <div className="ge-badge ge-badge-danger" style={{ width: '100%', padding: '10px 12px', marginBottom: 12, borderRadius: 9, whiteSpace: 'normal' }}>
+            {displayError}
           </div>
         )}
         {info && (
@@ -169,6 +194,25 @@ export default function LoginPage() {
               />
             </div>
 
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: '0.86rem',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              Recordar sesión en este dispositivo
+            </label>
+
             <button
               type="submit"
               className="ge-btn ge-btn-primary"
@@ -192,6 +236,7 @@ export default function LoginPage() {
                 onClick={() => {
                   setMode('registro');
                   setError('');
+                  clearAuthNotice();
                 }}
                 style={{
                   background: 'none',

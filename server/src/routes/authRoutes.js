@@ -6,6 +6,7 @@ const { Usuario, ConfiguracionEmpresa } = require('../models');
 const {
   setSessionCookie,
   clearSessionCookie,
+  decodeSessionToken,
   serializeSafeUser,
   getSysadminEmailSet,
   requireAuth,
@@ -52,7 +53,8 @@ router.post('/dev-bypass', async (req, res) => {
       return res.status(403).json({ error: 'El bypass de pruebas está deshabilitado en este entorno.' });
     }
 
-    const { profileKey } = req.body;
+    const { profileKey, remember } = req.body;
+    const rememberSession = Boolean(remember);
     const profile = DEV_BYPASS_PROFILES.find((p) => p.key === profileKey);
     if (!profile) {
       return res.status(400).json({ error: 'Perfil de prueba inválido.' });
@@ -89,7 +91,7 @@ router.post('/dev-bypass', async (req, res) => {
     );
 
     const safeUser = serializeSafeUser(user);
-    setSessionCookie(res, safeUser.id);
+    setSessionCookie(res, safeUser.id, { remember: rememberSession });
     return res.json({ user: safeUser, message: `Sesión de prueba iniciada como ${safeUser.nombre_completo}.` });
   } catch (err) {
     console.error('[POST /api/auth/dev-bypass Error]:', err);
@@ -103,7 +105,8 @@ router.post('/dev-bypass', async (req, res) => {
  */
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, remember } = req.body;
+    const rememberSession = Boolean(remember);
     if (!email || !password) {
       return res.status(400).json({ error: 'Debe ingresar correo electrónico y contraseña.' });
     }
@@ -179,7 +182,7 @@ router.post('/login', async (req, res) => {
         email: dbUser.email,
         rol: dbUser.rol,
         ip: req.ip,
-        actionDesc: 'Inicio de sesión exitoso (Email/Contraseña)',
+        actionDesc: `Inicio de sesión exitoso (Email/Contraseña${rememberSession ? ' · Dispositivo recordado' : ''})`,
       },
       async (transaction) => {
         await dbUser.update(
@@ -195,8 +198,8 @@ router.post('/login', async (req, res) => {
     );
 
     const safeUser = serializeSafeUser(dbUser);
-    setSessionCookie(res, safeUser.id);
-    return res.json({ user: safeUser, message: 'Sesión iniciada correctamente.' });
+    setSessionCookie(res, safeUser.id, { remember: rememberSession });
+    return res.json({ user: safeUser, remember: rememberSession, message: 'Sesión iniciada correctamente.' });
   } catch (err) {
     console.error('[POST /api/auth/login Error]:', err);
     return res.status(500).json({ error: 'Error interno al procesar el inicio de sesión.' });
@@ -308,7 +311,8 @@ router.get('/google', async (req, res) => {
  */
 router.post('/oauth-exchange', async (req, res) => {
   try {
-    const { access_token } = req.body;
+    const { access_token, remember } = req.body;
+    const rememberSession = remember !== false;
     if (!access_token || !supabaseAdmin) {
       return res.status(400).json({ error: 'Token OAuth faltante o Supabase Admin no configurado.' });
     }
@@ -379,8 +383,8 @@ router.post('/oauth-exchange', async (req, res) => {
     }
 
     const safeUser = serializeSafeUser(dbUser);
-    setSessionCookie(res, safeUser.id);
-    return res.json({ user: safeUser });
+    setSessionCookie(res, safeUser.id, { remember: rememberSession });
+    return res.json({ user: safeUser, remember: rememberSession });
   } catch (err) {
     console.error('[POST /api/auth/oauth-exchange Error]:', err);
     return res.status(500).json({ error: 'Error al validar sesión OAuth.' });
@@ -394,6 +398,7 @@ router.get('/me', requireAuth, async (req, res) => {
   const empresa = await ConfiguracionEmpresa.findOne();
   return res.json({
     user: req.user,
+    remember: Boolean(req.sessionRemember),
     empresa: empresa || null,
     config: {
       geofenceRadiusMeters: empresa?.radio_geocerca_metros || Number(process.env.GEOFENCE_RADIUS_METERS || 250),
@@ -405,22 +410,28 @@ router.get('/me', requireAuth, async (req, res) => {
 /**
  * POST /api/auth/logout
  */
-router.post('/logout', requireAuth, async (req, res) => {
+router.post('/logout', async (req, res) => {
   try {
-    await withAudit(
-      {
-        ...req,
-        actionDesc: 'Cierre de sesión (Logout)',
-      },
-      async (transaction) => {
-        await Usuario.update(
-          { conectado: false, ultima_conexion_at: new Date() },
-          { where: { id: req.user.id }, transaction }
+    const decoded = decodeSessionToken(req);
+    if (decoded?.sub) {
+      const dbUser = await Usuario.findByPk(decoded.sub);
+      if (dbUser) {
+        await withAudit(
+          {
+            userId: dbUser.id,
+            email: dbUser.email,
+            rol: dbUser.rol,
+            ip: req.ip,
+            actionDesc: 'Cierre de sesión (Logout)',
+          },
+          async (transaction) => {
+            await dbUser.update({ conectado: false, ultima_conexion_at: new Date() }, { transaction });
+          }
         );
       }
-    );
+    }
   } catch (e) {
-    // Continuar limpieza
+    // Continuar limpieza de cookie aunque falle auditoría o token
   }
   clearSessionCookie(res);
   return res.json({ message: 'Sesión cerrada correctamente.' });

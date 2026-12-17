@@ -47,7 +47,13 @@ function ProtectedRoute({ allowedRoles, allowTempPassword = false, children }) {
 
 function RootRedirect() {
   const { user, loading } = useAuth();
-  if (loading) return <div style={{ padding: 24 }}>Cargando Gestión de Entregas...</div>;
+  if (loading) {
+    return (
+      <div style={{ padding: 24 }}>
+        Cargando {import.meta.env.VITE_APP_NAME || 'Gestión de Entregas'}...
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   if (user.rol === 'pendiente_aprobacion') return <Navigate to="/pendiente" replace />;
   if (user.debe_cambiar_password) return <Navigate to="/cambiar-password" replace />;

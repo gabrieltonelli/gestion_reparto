@@ -4,6 +4,8 @@ const { Usuario } = require('../models');
 const COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'ge_session';
 const JWT_SECRET = process.env.SESSION_JWT_SECRET || 'ge_dev_secret_jwt_key_9f4b2e1c8d7a6053';
 const MAX_AGE_MS = Number(process.env.SESSION_MAX_AGE_MS || 604800000);
+const REMEMBER_MAX_AGE_MS = Number(process.env.SESSION_REMEMBER_MAX_AGE_MS || 31536000000);
+const REMEMBER_RENEW_INTERVAL_MS = Number(process.env.SESSION_REMEMBER_RENEW_INTERVAL_MS || 86400000);
 
 function getSysadminEmailSet() {
   const raw = process.env.EMAILS_SYSADMINS || '';
@@ -15,34 +17,53 @@ function getSysadminEmailSet() {
   );
 }
 
-function getCookieOptions() {
+function getCookieOptions({ remember = false } = {}) {
   const isProd = process.env.NODE_ENV === 'production';
-  return {
+  const options = {
     httpOnly: true,
     secure: isProd,
     sameSite: 'lax',
-    maxAge: MAX_AGE_MS,
     path: '/',
   };
+  if (remember) {
+    options.maxAge = REMEMBER_MAX_AGE_MS;
+  }
+  return options;
 }
 
 /**
  * Emite una cookie HttpOnly firmada que contiene únicamente el UUID del usuario.
+ * Si remember=true emite cookie persistente; si remember=false emite cookie de sesión de navegador.
  * El rol y permisos nunca se confían desde el DOM o almacenamiento del cliente;
  * se verifican contra la base de datos en cada petición HTTP.
  */
-function setSessionCookie(res, userId) {
-  const token = jwt.sign({ sub: userId }, JWT_SECRET, {
-    expiresIn: Math.floor(MAX_AGE_MS / 1000),
+function setSessionCookie(res, userId, { remember = false } = {}) {
+  const rememberFlag = Boolean(remember);
+  const ttlMs = rememberFlag ? REMEMBER_MAX_AGE_MS : MAX_AGE_MS;
+  const token = jwt.sign({ sub: userId, remember: rememberFlag }, JWT_SECRET, {
+    expiresIn: Math.floor(ttlMs / 1000),
   });
-  res.cookie(COOKIE_NAME, token, getCookieOptions());
+  res.cookie(COOKIE_NAME, token, getCookieOptions({ remember: rememberFlag }));
 }
 
 function clearSessionCookie(res) {
+  const isProd = process.env.NODE_ENV === 'production';
   res.clearCookie(COOKIE_NAME, {
     httpOnly: true,
+    secure: isProd,
+    sameSite: 'lax',
     path: '/',
   });
+}
+
+function decodeSessionToken(req) {
+  const token = req.cookies ? req.cookies[COOKIE_NAME] : null;
+  if (!token) return null;
+  try {
+    return jwt.verify(token, JWT_SECRET);
+  } catch (err) {
+    return null;
+  }
 }
 
 function serializeSafeUser(userInstance) {
@@ -76,7 +97,10 @@ async function requireAuth(req, res, next) {
     const dbUser = await Usuario.findByPk(decoded.sub);
     if (!dbUser) {
       clearSessionCookie(res);
-      return res.status(401).json({ error: 'Usuario no encontrado.' });
+      return res.status(401).json({
+        error: 'Su usuario ya no existe en el sistema.',
+        code: 'USER_NOT_FOUND',
+      });
     }
 
     if (!dbUser.habilitado) {
@@ -87,6 +111,16 @@ async function requireAuth(req, res, next) {
       });
     }
 
+    const sessionRemember = Boolean(decoded.remember);
+    if (
+      sessionRemember &&
+      typeof decoded.iat === 'number' &&
+      Date.now() - decoded.iat * 1000 >= REMEMBER_RENEW_INTERVAL_MS
+    ) {
+      setSessionCookie(res, dbUser.id, { remember: true });
+    }
+
+    req.sessionRemember = sessionRemember;
     req.user = serializeSafeUser(dbUser);
     next();
   } catch (err) {
@@ -123,6 +157,7 @@ module.exports = {
   COOKIE_NAME,
   setSessionCookie,
   clearSessionCookie,
+  decodeSessionToken,
   serializeSafeUser,
   getSysadminEmailSet,
   requireAuth,

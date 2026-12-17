@@ -14,8 +14,9 @@ Aplicación web progresiva (**PWA**) desarrollada en arquitectura **Monorepo Des
    - **Frontend (`client/`)**: React 18 + Vite + React Router + Leaflet/OpenStreetMap + Recharts + QRCode + **Service Worker (`public/sw.js`)** + **Modo Claro / Oscuro** + menú lateral tipo **drawer bajo ícono sándwich** (con colapso interno), **menú desplegable bajo avatar circular** y scrollbars estilizados.
 
 2. **Seguridad sin Credenciales ni Roles en el DOM**:
-   - No se almacenan tokens, contraseñas ni roles en `localStorage`, `sessionStorage` ni atributos del DOM (únicamente `ge_theme` para preferencia visual claro/oscuro).
+   - No se almacenan tokens, contraseñas ni roles en `localStorage`, `sessionStorage` ni atributos del DOM (únicamente `ge_theme` para preferencia visual claro/oscuro y `ge_offline_ops` para cola offline del operario).
    - Autenticación por **Cookie `HttpOnly` firmada criptográficamente** con `JWT`. En cada petición HTTP el backend consulta el usuario y su rol real directamente en la base de datos.
+   - **Recordar**: al marcar el check en Login, se emite una cookie `HttpOnly` persistente con renovación deslizante; al reabrir la app (incluso entrando a `/login`), el dispositivo omite la pantalla de ingreso mientras el usuario exista y siga `habilitado = true` en el maestro de usuarios (con validación silenciosa periódica y al recuperar foco/conexión) hasta que haga Logout explícito.
    - **Bypass de pruebas seguro**: activable únicamente en desarrollo cuando `NODE_ENV !== 'production'` y `AUTH_BYPASS_ENABLED=true`. En producción el servidor lo bloquea por completo.
 
 3. **Auditoría Automática por Triggers en PostgreSQL (`public.auditoria`)**:
@@ -56,6 +57,7 @@ Variables destacadas en `server/.env`:
 - `DATABASE_SSL` (`false` en Docker local, `true` en Supabase)
 - `EMAILS_SYSADMINS` (lista de correos con rol `sysadmin` automático)
 - `AUTH_BYPASS_ENABLED` (`true` solo en desarrollo local; `false` en producción)
+- `SESSION_REMEMBER_MAX_AGE_MS` y `SESSION_REMEMBER_RENEW_INTERVAL_MS` (vigencia persistente e intervalo de renovación deslizante al marcar "Recordar")
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (generar con `npx web-push generate-vapid-keys`)
 - `ALERT_DEBT_THRESHOLD`, `ALERT_LOW_STOCK_THRESHOLD`, `ALERT_PROMO_EXPIRY_DAYS` (umbrales configurables para alertas inteligentes del Dashboard)
 - `AGENDA_RECURRENCE_HORIZON_MONTHS`, `AGENDA_RECURRENCE_MAX_OCCURRENCES` (horizonte de meses y tope de salidas generadas en agendas cíclicas sin fecha de fin)
@@ -63,6 +65,8 @@ Variables destacadas en `server/.env`:
 
 Variables destacadas en `client/.env`:
 - `VITE_DISABLE_GOOGLE_LOGIN` (`true` por defecto para ocultar "Continuar con Google"; poner en `false` si se habilita Google OAuth)
+- `VITE_LOGIN_REMEMBER_DEFAULT` (`true` por defecto para dejar preseleccionado "Recordar sesión en este dispositivo")
+- `VITE_AUTH_REVALIDATE_INTERVAL_MS` (intervalo en ms para validación silenciosa contra `/api/auth/me`)
 - `VITE_DEV_SERVER_PROXY_TARGET` y `VITE_DEV_SERVER_PROXY_SECURE` (proxy de desarrollo local en Vite)
 
 ---
